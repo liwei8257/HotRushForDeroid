@@ -25,11 +25,25 @@ DM_OPMODE=0
 DM_WINDOW_SIZE=1280x720
 DM_FPS_TARGET=30
 
-# Critical OOM guards for 8 GB unified RAM:
+# Critical lossless OOM guards for 8 GB unified RAM (verified in 0.2.7-beta libnxhost.so; #69):
+#   - Partial pool placement (<=12 GiB gated; supported by Turnip vka_fd_alias)
+#   - Lower file-back threshold from 64 MiB -> 16 MiB so texture pools spill cleanly
+#   - Lossless RDG image supersede + earlier block compaction (48 MiB vs 128 MiB)
+#   - Realistic 3,600 MiB budget for 7,074 MiB S23 (default 70% = 4,952 MiB never fired)
+#   - Faster idle SPIR-V module release during open-world load burst
+DM_VK_LOW_RAM_PART_MB=16
+DM_VK_PLACE_GRANULE_MB=4
 DM_VK_RAM_SAVER=1
+DM_VK_RAM_BUDGET_MB=3600
 DM_MEM_FILEBACK=1
 DM_MEM_FILEBACK_KINDS=shader,texture
+DM_MEM_FILEBACK_MB=16
+DM_VK_IMG_SUPERSEDE=1
+DM_VK_IMG_DRAIN_MB=48
+DM_VK_MOD_IDLE_S=15
 DM_VK_PSO_SLOTS=1
+# Zero-cost diagnostic: logs exact dedicated image dims/formats if further tuning is needed
+DM_VK_IMGSTAT=1
 
 # Present-stage FSR 1 upscale from 720p swapchain to phone screen:
 DM_VK_PRESENT_FILTER=fsr1

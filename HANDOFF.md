@@ -1,0 +1,172 @@
+# Agent & Developer Handoff — Hot Wheels Infinite Rush (`0400DBB02626E000`)
+
+> **用途 / Purpose**: 供新会话 Agent 或开发者在 **今晚（Lenovo Legion Y900 13" 16GB 实测）** 与 **明天（Galaxy S23 8 Gen 2 8GB Stage-2 内存优化进入 3D 实机游玩）** 无缝接力。
+> **目标游戏**: *Hot Wheels Infinite Rush*（Title ID `0400DBB02626E000`，Switch 2 Base `v0` / `1.0.9`，Milestone CL `1909827`，UE `5.7.4`，SDK `20.5.15`，NVN2）
+> **Android 宿主**: `Swap2-Native 0.2.7-beta`（`com.swap2native`，Vulkan chain `ae007b6c56ae`，ABI `7e14cf450ab9`）+ `Swap2-Turnip`
+
+---
+
+## 1. 当前进度与 Boot 演进记录 (`boot1` → `boot6`)
+
+截至目前，**所有代码/引擎/协议/挂载类崩溃已 100% 清零**（`0` SIGSEGV / `0` FATAL / `0` `[RED]`，`42,914 / 42,919` 着色器全部通过 `spirv-val --target-env vulkan1.3`）。验证机 Galaxy S23（仅 `7,074 MiB` 可用物理内存）已稳定跑到 **6,793 帧 / 282.6 秒**，通过标题画面与离线提示进入 3D Hot Wheels City 开放世界加载，仅在最后分配 `293.2 MiB` Reflection Capture cubemap array 时触发 Android `lmkd (freelimit)` 物理内存上限。
+
+| Boot | 验证设备 | 运行进度 | 根因 / 现象 | 已验证修复 |
+|---|---|---|---|---|
+| **boot1** | Galaxy S23 (8 Gen 2, 8 GB) | 启动即崩溃 (`main+0x14a610`) | UE 5.7.4 `ue_malloc.py` 剪掉了 `FMallocBinned3` 构造函数，跳过固定分配器单例 `main+0xa3188f8` 与 `GFixedMallocLocationPtr` (`main+0xa341568`) 初始化，`GameThread` 空指针解引用 (`x0=0`)。 | [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py) 新增 **3 处 cut**（`0x1356c`, `0xac640`, `0xac654`），在 `OBS_UE_MALLOC` 前无损执行 ctor 尾部初始化。 |
+| **boot2** | Galaxy S23 (8 GB) | 存档/缓存初始化崩溃 (`sdk+0x3e68b0`) | `0.2.7-beta` `hle_fs.c` 未 hook `_ZN2nn2fs18GetCacheStorageMaxEPiPl`，真实 `sdk` 调用 `nn::am::GetApplicationFunctions()` 返回 `NULL` 后解引用崩溃。 | [`patches.py`](work/profile/0400DBB02626E000/patches.py) 新增 **4 处 PLT cut**（`0x7a2b5b0..0x7a2b5bc`），原地返回 `*x0=0, *x1=0, ResultSuccess`。 |
+| **boot3** | Galaxy S23 (8 GB) | 到达标题画面 (`PRESS ANY BUTTON`) 稳跑 **1,800+ 帧 @ 30.0 FPS**；按 `A` 后在 `main+0x4bcbdd0` 崩溃 | `EOSSDK-Switch2-Shipping.nro` 被安全拒绝后，离线按 Start 触发 `OnlineSubsystemMilestoneEOS` 空指针解引用 (`main+0x4bcbdd0`)；且标题画面分辨率回切 `1920x1080`（说明 `pakchunk99` 未生效）。 | 新增 `Switch2Engine-offline-no-eos.ini`（`[OnlineSubsystemMilestoneEOS] bEnabled=false`, `AdditionalServices=`, `net.RelyOnEOSInvites=0`），零 NSO 重写修复所有 341 处 `MILESTONEEOS` 调用点。 |
+| **boot4** | Galaxy S23 (8 GB) | `pakchunk0-Switch2_P.pak` 在 `0.68s` 被打开 1 次但仍未生效，按 `A` 仍撞 `main+0x4bcbdd0` | 双重根因：① `FSwitch2ChunkInstall` 读取 `rom:/__chunks` (`{0}`)，静默跳过 `pakchunk99`（Chunk 99）；② `FPakPlatformFile::Mount` 在 `GUseIoStore=1` 下要求存在同名 `.utoc`，缺失则报 `utoc not found` 并销毁 `FPakFile`。 | 重命名为 **`pakchunk0-Switch2_P.pak`**（`ChunkId=0`, `PakOrder=103`），并由 [`build_overlay_paks.py`](work/ue5-config/build_overlay_paks.py) 生成空 companion IoStore v8 **`pakchunk0-Switch2_P.utoc` (144 B)** + **`pakchunk0-Switch2_P.ucas` (16 B)**。 |
+| **boot5** | Galaxy S23 (8 GB) | **重大突破**：`pakchunk0-Switch2_P.{pak,utoc,ucas}` 100% 挂载；全程锁定 **`1280x720 -> 1920x1080 (fsr1)` @ 30.0 FPS**；**清零 EOS 崩溃**，跑过标题与离线弹窗进入 **3D Hot Wheels City 加载画面**（**4,526 帧 / 163 s**），随后 OOM | 单条配置引爆 **`1,046.4 MiB (1.02 GiB)`**：`DefaultEngine.ini:1380` 分配了 `3 × 13328²` Virtual Texture 物理池（`519.3 MiB` 独立 VkImage + `527.1 MiB` placed pool）；且默认 `DM_VK_RAM_BUDGET_MB=4952` 高于 S23 LMK 阈值未触发回收。 | **Stage-1 无损/近无损优化**（仅针对 `8gen2-8gb`，`y900-16gb` 零改动）：VT 池 `512 -> 128 MB`（`r.VT.PoolSizeScale=0.25`）、Nanite 池 `512 -> 256 MB`、`r.Streaming.PoolSize=512`（保留 `LODBias=1`）、裁剪未用 SDF/Replay/Audio/RT 缓存 + `0.2.7-beta` 宿主低内存开关（`DM_VK_LOW_RAM_PART_MB=16`, `DM_MEM_FILEBACK_MB=16`, `DM_VK_IMG_SUPERSEDE=1`, `DM_VK_IMG_DRAIN_MB=48`, `DM_VK_RAM_BUDGET_MB=3600`, `DM_VK_MOD_IDLE_S=15`）。 |
+| **boot6** | Galaxy S23 (8 GB) | **推进至 6,793 帧 / 282.6 s**（近 `boot5` 2 倍），**0 SIGSEGV / 0 FATAL**；CPU 堆峰值 `-880 MiB`（`3.14 -> 2.26 GB`），VT 池实测 `-800 MiB`，GPU 显存降至 `1,678 MiB` 后在最后 3 s 被 `lmkd (freelimit)` 杀死 | `DM_VK_IMGSTAT=1` 抓出下一头号大户：**Reflection Capture cubemap array**（`128×128×774` 层 = 129 个探针 × 6 面）因 UE5 给大纹理池打了 `pool flags 0x64 (SHADER_CODE)`，触发 **2× DMA-BUF 乘数**（`133.0 MiB` placed pool + `160.2 MiB` VkImage = **`293.2 MiB`**），压垮 8 GB S23；但总峰值仅 ~4.5–5.5 GiB，**16 GB Y900 拥有 ~10 GB 充裕余量**。 | 完整分析见 [`work/survey/boot5_memory_audit.md`](work/survey/boot5_memory_audit.md)；已准备好 **Stage-2 优化方案**（见第 3 节），待用户确认后用于 `boot7`。 |
+
+---
+
+## 2. 今晚实测手册：Lenovo Legion Y900 13"（Snapdragon 8 Elite / Adreno 830 / 16+512, 3840×2560）
+
+`y900-16gb-1080p30` 预设与共享 `game.tsv` / `patches.py` **全程保持 100% 原生高画质无损**，预计今晚可直接越过开放世界加载、进入 3D Hot Wheels City 实机驾驶。
+
+### 2.1 在新电脑上复现构建（或直接从本机拷贝 `android-pack`）
+
+仓库严格不包含任何 `.nup` / 二进制 / 着色器 / 产物。在新机器上 clone 本仓库后：
+
+1. **准备用户自备依赖**（放入已 gitignore 的目录）：
+   - `downloads/swap2-native-0.2.7-beta.apk` 与 `downloads/Swap2-Turnip-da3f9ea9b1-release.zip`（或最新 `Turnip-A8xx`）
+   - 游戏本体 `.nup`：`HOT WHEELS INFINITE RUSH [0400DBB02626E000](v1.0.9)(10 DLC).nup`
+   - 若直接复用本机已构建好的 **`work/pack/android-pack/`**（`770.85 MiB`，含重写后的 `main/subsdk0/sdk.patched.bin` 及已打标 `shaders/v-ae007b6c56ae/dmsh_vk.lib`），可直接 U 盘/局域网拷贝该目录，跳过步骤 3！
+2. **重新生成 Y900 专属 UE5 Overlay（必须执行，约 1 秒）**：
+   ```powershell
+   python work\ue5-config\build_overlay_paks.py
+   ```
+   确认生成了以下 3 个文件（`26,691` / `144` / `16` 字节）：
+   - `work\ue5-config\overlays\y900-16gb-1080p30\hotwheels3\Content\Paks\pakchunk0-Switch2_P.pak`
+   - `work\ue5-config\overlays\y900-16gb-1080p30\hotwheels3\Content\Paks\pakchunk0-Switch2_P.utoc`
+   - `work\ue5-config\overlays\y900-16gb-1080p30\hotwheels3\Content\Paks\pakchunk0-Switch2_P.ucas`
+3. **（仅在新机从零重打包时需要）重新生成 `work/pack/android-pack/` 与 `dmsh_vk.lib`**：
+   - 详见 [`work/pack/toolchain_readiness.md`](work/pack/toolchain_readiness.md) 与 [`work/pack/pack_summary.md`](work/pack/pack_summary.md)。
+   - 关键命令要点：
+     - 解压 `swap2-native-0.2.7-beta.apk` 内的 `assets/pack/tools.zip` 到 `tools\apk-0.2.7-tools\`（**务必使用 APK 自带版本**，切勿混用 `Swap2-Native` HEAD 的 `ue_cvar.py`）。
+     - 在 `D:` 盘下设置无盘符路径 `$env:DM_GAMES_DIR = "\playground\swap2-hotwheels\work\profile"`，运行 `tools\apk-0.2.7-tools\scripts\pack_android.py --in-process --no-shaders` 重写 `main`/`subsdk0`/`sdk`。
+     - 用 `.venv`（含 `pyooz`）解码/拆分 IoStore 着色器档案，用 [`tools/build_shaders_parallel.py`](tools/build_shaders_parallel.py)（调用 [`tools/run_vk_build_win.py`](tools/run_vk_build_win.py) + `.NET 10` `dmsh_xlate` + `spirv-val.exe`）并发翻译 42,919 个 NVN2 着色器，并按 `0.2.7-beta` 规范打标输出至 `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`（`chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`）+ `inputs.tsv` + `pack.tsv` `shaders` 行。
+
+### 2.2 准备 Y900 专属 `env-0400DBB02626E000.txt`（Profile B — 16GB 1080p30）
+
+`work\ue5-config\presets\env-0400DBB02626E000.txt` 默认激活的是 Profile A（8 GB S23）。部署到 Y900 时，请创建一份临时文件（例如 `work\device\env-y900-0400DBB02626E000.txt`，或临时覆盖并通过 `-EnvFile` 传入）：
+
+```ini
+# Profile B — Lenovo Legion Y900 13" (Snapdragon 8 Elite / Adreno 830 / 16 GB, 3840x2560)
+# 掌机模式 (0) 默认更稳；实机跑通后可切 DM_OPMODE=1 测试主机模式（Lumen GI/Reflections + Volumetric Fog）
+DM_OPMODE=0
+DM_WINDOW_SIZE=1920x1080
+DM_FPS_TARGET=30
+
+# 1920x1080 -> 3840x2160 精确 2x2 整数缩放，零插值模糊（也可选 fsr1 + DM_VK_FSR_SHARP=0.5）
+DM_VK_PRESENT_FILTER=nearest
+
+# 挂载 y900-16gb-1080p30 overlay（含 offline-no-eos 修复与 1080p30 预设）
+DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
+
+# 低/零开销 Tier-1 遥测（切勿开 DM_VK_GPUPROF_DRAWS=1 等高开销项）
+DM_OVERLAY=1
+DM_VK_STATS=1
+DM_VK_MEM_CENSUS_S=10
+DM_LONGFRAME=1
+DM_LONGFRAME_THREADS=0
+```
+
+> 注：不要对 16 GB Y900 开启 S23 的低内存限制项（虽然 `DM_VK_LOW_RAM_PART_MB` 内部自带 `<=12 GiB` 门控，但保持 Y900 env 干净可避免额外文件回写或预算回收开销）。
+
+### 2.3 一键 ADB 部署到 Y900
+
+先用 `adb devices` 获取 Y900 序列号 `<Y900_SERIAL>`，再执行 [`work/verify/deploy_to_phone.ps1`](work/verify/deploy_to_phone.ps1)（支持先加 `-DryRun` 预演）：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\verify\deploy_to_phone.ps1 `
+  -Serial <Y900_SERIAL> `
+  -NupPath "<PATH_TO_YOUR_NUP>" `
+  -EnvFile "<PATH_TO_Y900_ENV_TXT>" `
+  -PushPack -PushNup -PushOverlay -OverlayPreset y900-16gb-1080p30 -PushEnv -GrantAllFilesAccess
+```
+*(若 APK、Turnip 或 15 GB `.nup` 已在平板上，可加上 `-SkipApk` / `-SkipDriver` 并去掉 `-PushNup`。脚本会自动执行 `chmod 666` 权限与清理旧 `pakchunk99` 文件。)*
+
+然后在 Y900 上操作：
+1. 打开 **Swap2-Native** → **Settings → GPU driver → Install** → 选择驱动（见 2.4 Adreno 830 提示）。
+2. **Home → Add game** → 选择 `/sdcard/Switch2/Games/`，确认识别 `Hot Wheels Infinite Rush` 且状态自动为 **Ready**（自动接管 `android-pack/shaders/v-ae007b6c56ae/dmsh_vk.lib`）。
+3. 电脑端先开启日志抓取，再在平板点击 **Play**（进入标题按 `A`，遇到离线通信弹窗依次选 `OK` → `CANCEL` 进入 3D 世界）：
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\verify\deploy_to_phone.ps1 -Serial <Y900_SERIAL> -Logcat
+   ```
+
+### 2.4 Adreno 830 (Snapdragon 8 Elite) GPU 驱动注意事项
+
+- **首选**：先测 **`Swap2-Turnip v0.2.0` (`Swap2-Turnip-da3f9ea9b1-release.zip`)**。
+- **备选交叉验证**：由于 Adreno 830 属于新一代 A8xx 架构，若 `da3f9ea9b1` 出现花屏、管线编译失败或 Vulkan 设备丢失：
+  1. 交叉测试 **Y900 系统自带 Qualcomm Vulkan 驱动**（在 Swap2-Native Settings → GPU driver 切回 System）；
+  2. 或测试最新的 **`Turnip-A8xx`** 社区构建版（放入 `/sdcard/Android/data/com.swap2native/files/gpu_drivers/` 后在 App 内安装）。
+- 注意：目前 `game.tsv` 中 `turnip_env` 为 `TU_DEBUG=sysmem`（对 Adreno 740 稳态很重要，在 A830 Turnip 下同样安全；若实测 30 FPS 非常轻松且 GPU 余量极大，后续可作为单独 A/B 变量测试）。
+
+### 2.5 今晚务必收集的日志与指标
+
+跑通（或遇到任何异常）后，请拉取两份日志并记录关键数据：
+
+```powershell
+# 1. 拉取 Swap2-Native 宿主日志（含完整内存普查、shader/PSO、FPS、GPU 时间戳）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\verify\deploy_to_phone.ps1 -Serial <Y900_SERIAL> -PullAppLogs
+
+# 2. 保存一份精简 Swap2Native logcat
+adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
+```
+
+**重点关注并带回以下指标**：
+- **进度与画质**：是否完整加载进 3D Hot Wheels City 车库/开放世界/赛事？有无贴图/光影/模型异常？
+- **帧率与流畅度**：实机驾驶时的平均 **FPS**、**1% Low**、以及 `DM_LONGFRAME=1` 报告的卡顿帧原因（PSO 编译 vs CPU vs GPU）。
+- **GPU 与 CPU 负载**：宿主日志中 `[vk] stats` 的 CPU 录制耗时（`ms/frame`）、Vulkan 异步 **GPU busy ms vs span ms**。
+- **内存与温控**：开放世界稳态 **RSS / PSS / Swap**、Placed Vulkan Pools 与 Live Vulkan Images 峰值、以及 **SoC / Battery 温度**。
+- **扩展测试（若 1080p30 稳跑）**：可顺手记录 `DM_OPMODE=1`（Docked 主机画质）或 `DM_FPS_TARGET=60` 时的 GPU busy ms，以便评估 Y900 最终甜点画质。
+
+---
+
+## 3. 明天计划：Galaxy S23 (8 Gen 2, 8 GB) Stage-2 内存优化进入 3D 实机游玩
+
+详细数据见 [`work/survey/boot5_memory_audit.md`](work/survey/boot5_memory_audit.md) 与 [`work/ue5-config/analysis.md`](work/ue5-config/analysis.md)。
+
+### 3.1 `boot6` 诊断结论（为什么还差 ~450–650 MiB）
+
+- **宿主无损开关已发挥至 ~95% 上限**：`DM_VK_LOW_RAM_PART_MB=16` 已生效，但 540 个 placed pools 中约 97% 小于 16 MiB（均值 `2.86 MiB`），而 17 个 `>= 16 MiB` 池均因 UE5 调用 `nvnMemoryPoolGetBufferAddress` 或 1:1 纹理池带 **`pool flags 0x64 (SHADER_CODE)`** 被整体晋升为 `whole`。
+- **关键发现 — `2× SHADER_CODE DMA-BUF` 乘数**：UE5 给大纹理专用池打了 `SHADER_CODE` 位，导致每张大纹理同时占用 **1× placed NVN pool + 1× Vulkan `VkImage`**（双份不可换出 DMA-BUF）。例如 `boot6` 最后 3 秒暴增的 Reflection Capture cubemap array (`serial 32281`, `128×128×774`) 独自吃掉 `133.0 + 160.2 = 293.2 MiB`，成为压垮 8 GB S23 的最后一根稻草。
+- **剩余缺口**：再砍 **`~450–650 MiB`** 即可稳过 S23 `lmkd (freelimit)`。
+
+### 3.2 4 项经反汇编验证的 Stage-2 杠杆（仅修改 `8gen2-8gb`，保留 `LODBias=1`，零影响 Y900）
+
+| 杠杆 | 目标文件（仅 `8gen2-8gb`） | 修改内容 | 预计节省 | 画质影响 |
+|---|---|---|---:|---|
+| **A. 反射探针分辨率** *(已反汇编 `main+0x28f1628`/`0x28f1688` 验证运行时读取 `CVarReflectionCaptureResolution` 并在 mip 1 切片)* | `presets/8gen2-8gb-bringup.ini` | `r.ReflectionCaptureResolution=64` *(备选 `=32` 省 `~275 MiB`)* | **`~220 MiB`**（命中 2× 乘数！） | 720p 下几乎无感知（SSR 仍开启） |
+| **B. Virtual Texture 物理池** | `presets/Switch2Engine-8gen2-8gb-no-eos.ini` + `8gen2-8gb-bringup.ini` | `SizeInMegabyte=128 -> 64` + `r.VT.PoolSizeScale=0.125` | **`~120 MiB`**（命中 2× 乘数） | 720p 下仍保留 1,156 个常驻物理瓦片 |
+| **C. Nanite 流送池** | `presets/8gen2-8gb-bringup.ini` | `r.Nanite.Streaming.StreamingPoolSize=256 -> 128`, `MaxPendingPages=32` | **`~128 MiB`** | 720p 下无明显画质损失 |
+| **D. 适度收紧流送/网格/RT 池 + 宿主预算** | `presets/8gen2-8gb-bringup.ini` + `presets/env-0400DBB02626E000.txt` (仅 Profile A) | `r.Streaming.PoolSize=512 -> 320`、`r.Streaming.PoolSizeForMeshes=128`、`r.RenderTargetPoolMin=128` + `DM_VK_RAM_BUDGET_MB=3600 -> 3000` | **`~130–200 MiB`** | **保留 `LODBias=1` 与 `sg.TextureQuality=1`** |
+| **合计 (A+B+C+D)** | — | 重跑 `build_overlay_paks.py` 后推送 `boot7` | **`~600–725 MiB`** | 维持清晰 720p + `LODBias=1` |
+
+> **兜底方案（仅在 A+B+C+D 后仍 OOM 时启用）**：杠杆 E 将非 UI `TextureLODGroups` 提至 `LODBias=2`（再省 `~250–350 MiB`）。切勿启用有损的 `DM_VK_IMG_GPU_AVAIL_MB` 或恶化内存的 `DM_VK_PLACE_SHADER_POOLS=1`。
+
+---
+
+## 4. `Swap2-Native 0.2.7-beta` 不可违背的红线（Do-Not-Regress Invariants）
+
+后续任何修改必须遵守以下 6 条硬约束，否则会直接导致启动 `FATAL`、overlay 静默失效或跨设备回归：
+
+1. **必须使用 `0.2.7-beta` APK 内嵌 `assets/pack/tools.zip` 重写代码**：`0.2.7-beta` 的 `libnxhost.so` 对 `UE_CVAR` 名称硬限制为 `< 32` 字节（`cmp x0, #0x20; b.hs die`）。`Swap2-Native` 仓库 HEAD 的 `ue_cvar.py` 新增了恰好 32 字符的 `r.DynamicRes.MinScreenPercentage`，若混用会导致启动即 `FATAL ... too long a name`。
+2. **禁止在 `game.tsv` 中添加 `ue_set` 行**：`0.2.7-beta` 的 `dm_game_load` 不认识 `UE_SET` 行，出现任何 `UE_SET` 都会导致 `unknown row UE_SET` 启动中止。
+3. **保持着色器库路径与头标为 `v-ae007b6c56ae` (`ABI=7e14cf450ab9`)**：`PackFind.shaderTier()` 仅在存在 `android-pack/shaders/v-ae007b6c56ae/dmsh_vk.lib`（`chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`）+ `inputs.tsv` + `pack.tsv` `shaders` 行时，才自动将外部 profile 的 pack 识别为 **READY**。
+4. **保持 Overlay 三件套命名为 `pakchunk0-Switch2_P.{pak,utoc,ucas}`**：必须使用 Chunk `0`（匹配 `rom:/__chunks` 的 `{0}`），并附带有效的空 UTOC v8 `.utoc`（144 B）与 `.ucas`（16 B）以满足 `GUseIoStore=1` 下的 `FPakPlatformFile::Mount` 检查；切勿退回 `pakchunk99` 或漏传 `.utoc`/`.ucas`。
+5. **Windows 下设置 `DM_GAMES_DIR` 时注意 `:` 分隔符问题**：Swap2-Native 工具链按冒号 `:` 拆分 `DM_GAMES_DIR`，在 Windows 上请将工作目录切到 `D:` 并传入无盘符路径（例如 `\playground\swap2-hotwheels\work\profile`），否则 `D:\...` 会被错误拆断。
+6. **严禁为迁就 8 GB S23 而污染 16 GB Y900 或共享配置**：调优 8 GB 手机时，**只改** `8gen2-8gb-bringup.ini`、`Switch2Engine-8gen2-8gb-no-eos.ini` 以及 `env-0400DBB02626E000.txt` 的 Profile A 区块；保持 `game.tsv`（完整 `app_pool=0x240000000`）、`patches.py`、`y900-16gb-1080p30.ini` 与 `Switch2Engine-offline-no-eos.ini` **100% 干净无损**。
+
+---
+
+## 5. 关键文档索引
+
+- [`README.md`](README.md) — 项目总览、目录结构与快速搭建步骤
+- [`work/verify/verification_report.md`](work/verify/verification_report.md) — `0.2.7-beta` 二进制审计、`patches.py` 反汇编验证、`boot1`–`boot6` 验证记录
+- [`work/survey/boot5_memory_audit.md`](work/survey/boot5_memory_audit.md) — `boot5` & `boot6` 精确内存账本、`2× SHADER_CODE` 乘数分析、宿主开关源码审计
+- [`work/ue5-config/analysis.md`](work/ue5-config/analysis.md) — UE 5.7.4 Switch 2 配置分析、Overlay 挂载原理与压测指标
+- [`work/pack/toolchain_readiness.md`](work/pack/toolchain_readiness.md) / [`work/pack/pack_summary.md`](work/pack/pack_summary.md) — Windows 端代码重写与 42,914 着色器并发构建流水线
+- [`work/verify/deploy_to_phone.ps1`](work/verify/deploy_to_phone.ps1) — PowerShell 5.1 ADB 一键部署与日志抓取脚本

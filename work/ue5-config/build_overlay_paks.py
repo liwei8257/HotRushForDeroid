@@ -285,7 +285,6 @@ def main() -> None:
     root = r'd:\playground\swap2-hotwheels\work\ue5-config'
     dp_rel = 'hotwheels3/Platforms/Switch2/Config/Switch2DeviceProfiles.ini'
     eng_rel = 'hotwheels3/Platforms/Switch2/Config/Switch2Engine.ini'
-    eng_data = open(os.path.join(root, 'presets', 'Switch2Engine-offline-no-eos.ini'), 'rb').read()
 
     # CRITICAL (#47): rom:/__chunks contains only "0". UE5's FindFilesAtPath visitor (main+0x119e18c)
     # parses pakchunk<N> via main+0x865a0 and skips any chunk N not in __chunks via
@@ -296,15 +295,18 @@ def main() -> None:
     jobs = [
         (
             os.path.join(root, 'presets', '8gen2-8gb-bringup.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-8gen2-8gb-no-eos.ini'),
             os.path.join(root, 'overlays', '8gen2-8gb', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
         ),
         (
             os.path.join(root, 'presets', 'y900-16gb-1080p30.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-offline-no-eos.ini'),
             os.path.join(root, 'overlays', 'y900-16gb-1080p30', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
         ),
     ]
-    for src_ini, out_pak in jobs:
-        dp_data = open(src_ini, 'rb').read()
+    for src_dp, src_eng, out_pak in jobs:
+        dp_data = open(src_dp, 'rb').read()
+        eng_data = open(src_eng, 'rb').read()
         files = [(dp_rel, dp_data), (eng_rel, eng_data)]
         build_pak_v12(out_pak, files)
         verify_pak_v12(out_pak, {dp_rel: dp_data, eng_rel: eng_data})

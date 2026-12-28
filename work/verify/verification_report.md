@@ -161,3 +161,14 @@ Verified from `#61` (`work\device\app_logs\0400DBB02626E000-20261228-183240.log`
 - **8 GB S23 Physical RAM OOM Profile (`t=163s`)**: Exit was purely `ActivityManager` `mem-pressure-event` (free `74 MiB`, swap used `1,509 MiB`; guest alias `+3.61 GB`, placed Vulkan pools `1.66 GiB` [`439 pools whole, 0 by parts`], live Vulkan images `802 MiB`).
   - **16 GB Lenovo Legion Y900 (`y900-16gb-1080p30`)**: ~5–6 GB peak fits with ~10 GB headroom; **ready for deployment**.
   - **8 GB Galaxy S23 follow-up knobs (optional)**: `DM_VK_PLACE_PART_MB=64` (or `low_ram_place_part_mb`) + `DM_VK_IMG_LIMIT_MB=512` + `DM_VK_TEX_SOFT=1` + lower `r.Streaming.PoolSize=384` / `r.VT.PoolSize=128` in `8gen2-8gb-bringup.ini`.
+
+---
+
+## 10. Stage-1 Lossless / Near-Lossless 8 GB S23 Optimization Verification (`boot6` — `PASS`)
+
+Verified per `#67`, `#68`, `#69`, `#70`, `#71`:
+- **`8gen2-8gb` Overlay (`pakchunk0-Switch2_P.{pak,utoc,ucas}`, `27,043` / `144` / `16` B)**:
+  - Pak v12 (`0xdd` footer, `mount='../../../'`, all SHA-1s valid) + UTOC v8 (`uepak.Toc` PASS, `entries=0`, `cid=0x50b0aaa0cbfd1244`).
+  - Confirmed `[/Script/Engine.VirtualTexturePoolConfig]` `SizeInMegabyte=128`, `r.VT.PoolSizeScale=0.25`, `r.Streaming.PoolSize=512`, `LODBias=1` preserved (no harsh texture downgrade), and `[OnlineSubsystemMilestoneEOS] bEnabled=false` + `AdditionalServices=`.
+- **S23 `env-0400DBB02626E000.txt`**: All **22 active keys** verified verbatim in `0.2.7-beta` `libnxhost.so`/`classes.dex` (`DM_VK_LOW_RAM_PART_MB=16`, `DM_VK_PLACE_GRANULE_MB=4`, `DM_VK_RAM_SAVER=1`, `DM_VK_RAM_BUDGET_MB=3600`, `DM_MEM_FILEBACK=1`, `DM_MEM_FILEBACK_KINDS=shader,texture`, `DM_MEM_FILEBACK_MB=16`, `DM_VK_IMG_SUPERSEDE=1`, `DM_VK_IMG_DRAIN_MB=48`, `DM_VK_MOD_IDLE_S=15`, `DM_VK_PSO_SLOTS=1`, `DM_VK_IMGSTAT=1`, plus present & Tier-1 telemetry keys); 0 forbidden or lossy keys.
+- **Y900 & Shared Profile Isolation**: `git diff` confirms `work/profile/0400DBB02626E000/{game.tsv,patches.py}`, `y900-16gb-1080p30.ini`, `Switch2Engine-offline-no-eos.ini`, and `overlays/y900-16gb-1080p30/...` (`26,691`/`144`/`16` B) are 100% untouched. Cleared for **boot6**.
