@@ -17,7 +17,7 @@ Android bring-up profile, patches, UE5 configuration presets, Windows build help
 | **Modules** | `main`, `subsdk0` (`NintendoSDK_movie`), `sdk` |
 | **Android Host** | `Swap2-Native 0.2.7-beta` (`com.swap2native`, Vulkan chain `ae007b6c56ae`, ABI `7e14cf450ab9`) |
 | **GPU Driver** | `Swap2-Turnip` (Mesa Turnip for Adreno 740 / Snapdragon 8 Gen 2+) |
-| **Verified Bring-Up** | Samsung Galaxy S23 (`SM-S911U`, Snapdragon 8 Gen 2, 8 GB RAM, Android 15) — Title Screen at locked **30.0 FPS**, 42,914 / 42,919 shaders translated & validated (`spirv-val --target-env vulkan1.3`), ~1.36 GiB RSS |
+| **Verified Bring-Up** | Samsung Galaxy S23 (`SM-S911U`, Snapdragon 8 Gen 2, 8 GB RAM, Android 15) — **boot5** mounted `pakchunk0-Switch2_P.{pak,utoc,ucas}`, locked **720p FSR1 @ 30.0 FPS**, cleared `MilestoneEOS` offline crash (0 SIGSEGV across 4,526+ frames), and reached **3D Hot Wheels City open-world loading** (42,914 / 42,919 shaders validated via `spirv-val --target-env vulkan1.3`; ready for 16 GB devices like Lenovo Legion Y900) |
 
 ---
 
@@ -75,13 +75,15 @@ Place your local dependencies in the gitignored folders below:
 2. Run `0.2.7-beta`'s `pack_android.py --in-process --no-shaders` against your `.nup` to generate `work/pack/android-pack/` (avoids the `0.2.7-beta` 32-byte `UE_CVAR` name limit and keeps `0` `UE_SET` rows).
 3. Decode and split the IoStore Switch 2 shader archives (`ShaderArchive-Global` + `ShaderArchive-hotwheels3_Chunk0`), translate with `tools/build_shaders_parallel.py`, stamp the header for `0.2.7-beta` (`vk_chain=ae007b6c56ae`), and verify with `vk_android_build.py --check`. See [`work/pack/pack_summary.md`](work/pack/pack_summary.md).
 
-### 3. Build a UE5 `_P.pak` Config Overlay (Recommended for 8 GB Devices)
+### 3. Build a UE5 `_P.pak` Config Overlay (Required for Offline / 8 GB Bring-Up)
 
-Stock Switch 2 UE5 settings allocate a 2,500 MB texture streaming pool, which triggers OOM on 8 GB phones. Build the Pak v12 overlay locally into the gitignored `work/ue5-config/overlays/` directory:
+Stock Switch 2 UE5 settings allocate a 2,500 MB texture streaming pool (OOM on 8 GB phones) and enable `OnlineSubsystemMilestoneEOS` (which dereferences `NULL` offline when pressing Start). Build the Pak v12 + companion IoStore v8 overlay (`pakchunk0-Switch2_P.{pak,utoc,ucas}`) locally into the gitignored `work/ue5-config/overlays/` directory:
 
 ```powershell
 python work/ue5-config/build_overlay_paks.py
 ```
+
+*(UE 5.7.4's `FSwitch2ChunkInstall` filters paks against `rom:/__chunks` (`{0}`) and `FPakPlatformFile::Mount` requires a companion `.utoc` when `GUseIoStore=1`, so `build_overlay_paks.py` emits `pakchunk0-Switch2_P.pak` alongside an empty 144-byte `pakchunk0-Switch2_P.utoc` and 16-byte `pakchunk0-Switch2_P.ucas`.)*
 
 ### 4. Deploy to Android via ADB
 
@@ -112,4 +114,6 @@ Then on the device:
 - **Two Bring-Up Patches (`work/profile/0400DBB02626E000/patches.py`)**:
   1. **UE 5.7.4 `FMallocBinned3` fixed-malloc globals**: Initializes `main+0xa3188f8` and `GFixedMallocLocationPtr` before `ue_malloc.py`'s `OBS_UE_MALLOC` hook.
   2. **`nn::fs::GetCacheStorageMax` PLT stub**: Returns `(0, 0, ResultSuccess)` in place to avoid unhooked `sdk` dereferencing `NULL` from `nn::am::GetApplicationFunctions()`.
+- **UE5 Overlay Mount & Offline EOS Fix (`pakchunk0-Switch2_P.{pak,utoc,ucas}`)**: Naming the patch pak `pakchunk0-Switch2_P.pak` (`ChunkId=0`, `PakOrder=103`) and pairing it with an empty companion UTOC v8 `.utoc` + `.ucas` satisfies `FSwitch2ChunkInstall` and `FPakPlatformFile::Mount` (`GUseIoStore=1`), applying both `Switch2DeviceProfiles.ini` (`720p` FSR1 / `PoolSize=768`) and `Switch2Engine.ini` (`[OnlineSubsystemMilestoneEOS] bEnabled=false`) with zero extra NSO rewrites.
+- **Bring-Up Status (`boot5`)**: On Galaxy S23 (8 GB RAM), `boot5` held `1280x720 -> 1920x1080 (fsr1)` at locked **30.0 FPS**, cleared the `MilestoneEOS` (`main+0x4bcbdd0`) crash through Title Screen and offline prompts with **0 code crashes**, and entered the **3D Hot Wheels City open-world loading screen** before hitting 8 GB physical RAM pressure (`~5-6 GB` peak — fits comfortably on 16 GB devices such as Lenovo Legion Y900).
 - Full audit details and on-device verification logs are documented in [`work/verify/verification_report.md`](work/verify/verification_report.md).

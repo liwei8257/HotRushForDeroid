@@ -142,10 +142,22 @@ Verified against `d:\playground\swap2-hotwheels\work\device\app_logs\0400DBB0262
 
 ## 8. Boot-3 Gameplay Crash & Chunk-0 `_P.pak` Overlay Fix Verification (`PASS`)
 
-- **Root Causes (`#49`, `#52`)**:
+- **Root Causes (`#49`, `#52`, `#58`)**:
   1. `pakchunk99-Switch2_P.pak` was skipped by `FSwitch2ChunkInstall` because `rom:/__chunks` only lists chunk `0` (`99 ∉ {0}`). Renaming to **`pakchunk0-Switch2_P.pak`** passes `GetChunkLocation(0) == LocalFast` and mounts at `PakOrder = 103` over base `pakchunk0-Switch2.pak` (`PakOrder = 3`).
-  2. Entering gameplay after Title Screen crashed at `main+0x4bcbdd0` (`SIGSEGV`, `x0=0`) because `Switch2Engine.ini` enabled `[OnlineSubsystemMilestoneEOS] bEnabled=true` while `EOSSDK-Switch2-Shipping.nro` was refused by Swap2-Native.
+  2. When `GUseIoStore=1`, `FPakPlatformFile::Mount` (`main+0x11884fc..0x11888ac`) requires a companion **`pakchunk0-Switch2_P.utoc`** + **`pakchunk0-Switch2_P.ucas`**; without `.utoc`, UE5 destroys the mounted `FPakFile` (`"utoc not found"`).
+  3. Entering gameplay after Title Screen crashed at `main+0x4bcbdd0` (`SIGSEGV`, `x0=0`) because `Switch2Engine.ini` enabled `[OnlineSubsystemMilestoneEOS] bEnabled=true` while `EOSSDK-Switch2-Shipping.nro` was refused by Swap2-Native.
 - **Independent Overlay Verification**:
   - Verified stale `pakchunk99-Switch2_P.pak` removed from both overlay folders.
-  - Verified both rebuilt `pakchunk0-Switch2_P.pak` files (`8gen2-8gb` `24,435` B; `y900-16gb-1080p30` `26,691` B): Pak v12 (`0xdd` footer, `0xcc` magic offset, `mount='../../../'`), valid SHA-1 digests on primary index, `PathHashIndex`, `FullDirectoryIndex`, and both inline 53-byte `FPakEntry` payloads (`Switch2DeviceProfiles.ini` + `Switch2Engine.ini`), zero gap before index, exact `SetRes` / `PoolSize`, and `[OnlineSubsystemMilestoneEOS]` `bEnabled=false` + `AdditionalServices=`.
-- **Deploy Script Updated**: `work\verify\deploy_to_phone.ps1` updated to push `pakchunk0-Switch2_P.pak` and clean up any stale `pakchunk99-Switch2_P.pak` on device; PS 5.1 syntax & `-DryRun` re-verified. Cleared for **boot4**.
+  - Verified all 3 files (`pakchunk0-Switch2_P.{pak,utoc,ucas}`) in both `8gen2-8gb` (`24,435` B / `144` B / `16` B) and `y900-16gb-1080p30` (`26,691` B / `144` B / `16` B): Pak v12 (`0xdd` footer, `mount='../../../'`, all SHA-1s valid, exact `SetRes`/`PoolSize`, `[OnlineSubsystemMilestoneEOS] bEnabled=false` + `AdditionalServices=`), valid empty UTOC v8 (`uepak.Toc` PASS, `TocHeaderSize=0x90`, `TocEntryCount=0`, `PartitionCount=1`, unique `ContainerId=0x50B0AAA0CBFD1244`), and 16-byte `.ucas`.
+- **Deploy Script Updated**: `work\verify\deploy_to_phone.ps1` updated to push all 3 files (`pakchunk0-Switch2_P.{pak,utoc,ucas}`) and clean up any stale `pakchunk99-Switch2_P.*` on device; PS 5.1 syntax & `-DryRun` re-verified. Cleared for **boot5**.
+
+---
+
+## 9. Boot-5 Live Verification (`RFCW7171HKF` — `PASS` on Overlay, EOS & Code Stability)
+
+Verified from `#61` (`work\device\app_logs\0400DBB02626E000-20261228-183240.log`, `boot5*.png`):
+- **Overlay Mount & 720p FSR1 Confirmed**: `pakchunk0-Switch2_P.{pak,utoc,ucas}` mounted cleanly at `PakOrder=103`. Present stayed at **`1280x720 -> 1920x1080: fsr1`** for all **4,526+ frames (163 s)**; Title Screen live Vulkan images dropped from `316 MiB` → `218 MiB`.
+- **EOS Crash Cleared (`0` SIGSEGV / `0` FATAL)**: Passed Title Screen, save commits `#1..#4`, offline dialogs (`30.0 FPS`, `RAM 1,347–1,387 MiB`), and entered **3D Hot Wheels City open-world loading** (`21%`, crisp rendering, `0` visual artifacts).
+- **8 GB S23 Physical RAM OOM Profile (`t=163s`)**: Exit was purely `ActivityManager` `mem-pressure-event` (free `74 MiB`, swap used `1,509 MiB`; guest alias `+3.61 GB`, placed Vulkan pools `1.66 GiB` [`439 pools whole, 0 by parts`], live Vulkan images `802 MiB`).
+  - **16 GB Lenovo Legion Y900 (`y900-16gb-1080p30`)**: ~5–6 GB peak fits with ~10 GB headroom; **ready for deployment**.
+  - **8 GB Galaxy S23 follow-up knobs (optional)**: `DM_VK_PLACE_PART_MB=64` (or `low_ram_place_part_mb`) + `DM_VK_IMG_LIMIT_MB=512` + `DM_VK_TEX_SOFT=1` + lower `r.Streaming.PoolSize=384` / `r.VT.PoolSize=128` in `8gen2-8gb-bringup.ini`.

@@ -309,15 +309,20 @@ if ($PushPack) {
     Write-Host "android-pack pushed to $remoteWork/android-pack/." -ForegroundColor Green
 }
 
-# --- 8. Optional: Push UE5 _P.pak RomFS overlay ---
+# --- 8. Optional: Push UE5 _P.pak + companion .utoc/.ucas RomFS overlay ---
 
 if ($PushOverlay) {
-    $localPak = Join-Path $OverlayBaseDir "$OverlayPreset\hotwheels3\Content\Paks\pakchunk0-Switch2_P.pak"
-    Write-Step "Pushing UE5 _P.pak overlay ($OverlayPreset) -> $remoteOverlay/hotwheels3/Content/Paks/"
-    Assert-LocalFile -Path $localPak -Label "UE5 _P.pak overlay ($OverlayPreset)"
-    Invoke-Adb -Arguments @("shell", "mkdir -p '$remoteOverlay/hotwheels3/Content/Paks'; rm -f '$remoteOverlay/hotwheels3/Content/Paks/pakchunk99-Switch2_P.pak'")
-    Invoke-Adb -Arguments @("push", $localPak, "$remoteOverlay/hotwheels3/Content/Paks/pakchunk0-Switch2_P.pak")
-    Write-Host "Overlay pushed (pakchunk0-Switch2_P.pak; stale pakchunk99 removed). Ensure DM_ROMFS_OVERLAY=$remoteOverlay is active in env-$TitleId.txt." -ForegroundColor Green
+    $localPakDir = Join-Path $OverlayBaseDir "$OverlayPreset\hotwheels3\Content\Paks"
+    $overlayFiles = @("pakchunk0-Switch2_P.pak", "pakchunk0-Switch2_P.utoc", "pakchunk0-Switch2_P.ucas")
+    Write-Step "Pushing UE5 _P overlay (${OverlayPreset}: .pak/.utoc/.ucas) -> $remoteOverlay/hotwheels3/Content/Paks/"
+    foreach ($of in $overlayFiles) {
+        Assert-LocalFile -Path (Join-Path $localPakDir $of) -Label "UE5 overlay file $of ($OverlayPreset)"
+    }
+    Invoke-Adb -Arguments @("shell", "mkdir -p '$remoteOverlay/hotwheels3/Content/Paks'; rm -f '$remoteOverlay/hotwheels3/Content/Paks/pakchunk99-Switch2_P.'*")
+    foreach ($of in $overlayFiles) {
+        Invoke-Adb -Arguments @("push", (Join-Path $localPakDir $of), "$remoteOverlay/hotwheels3/Content/Paks/$of")
+    }
+    Write-Host "Overlay pushed (pakchunk0-Switch2_P.{pak,utoc,ucas}; stale pakchunk99 removed). Ensure DM_ROMFS_OVERLAY=$remoteOverlay is active in env-$TitleId.txt." -ForegroundColor Green
 }
 
 # --- 9. Optional: Push .nup (with free-space check) ---

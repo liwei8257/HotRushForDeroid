@@ -36,8 +36,8 @@ DM_VK_PRESENT_FILTER=fsr1
 DM_VK_FSR_SHARP=0.25
 
 # Mount UE5 patch pak built from 8gen2-8gb-bringup.ini + Switch2Engine-offline-no-eos.ini
-# Place pak at <overlay>/hotwheels3/Content/Paks/pakchunk0-Switch2_P.pak
-# (MUST be chunk 0 because rom:/__chunks lists only "0"; pakchunk99 is skipped by UE5)
+# Place ALL THREE files at <overlay>/hotwheels3/Content/Paks/pakchunk0-Switch2_P.{pak,utoc,ucas}
+# (Chunk 0 required by rom:/__chunks; empty .utoc/.ucas required by GUseIoStore=1)
 # DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
 
 # ----------------------------------------------------------------------------

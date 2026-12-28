@@ -230,6 +230,57 @@ def verify_pak_v12(pak_path: str, expected_files: dict[str, bytes]) -> None:
     print(f'[OK] {pak_path} ({sz:,} B): Pak v{ver}, mount={MOUNT_POINT!r}, {len(found)} file(s), all SHA-1 & PHI FNV64 verified!')
 
 
+UTOC_MAGIC = b'-==--==--==--==-'
+UTOC_VERSION = 8
+UTOC_HEADER_SIZE = 144
+UTOC_PATCH_CONTAINER_ID = 0x50B0AAA0CBFD1244  # distinct from pakchunk0-Switch2 (0x50B0AAA0CBFD1243)
+
+
+def build_empty_utoc_ucas(pak_path: str) -> tuple[str, str]:
+    """Write a valid 144-byte empty UTOC v8 + 16-byte empty UCAS companion beside *_P.pak.
+
+    CRITICAL (#56/#57): In UE 5.7 IoStore-enabled Shipping builds (GUseIoStore at main+0x9e811b0 == 1),
+    FPakPlatformFile::Mount (main+0x11884fc..0x118862c) requires a companion .utoc file; without it,
+    Mount sets Status="utoc not found" (0x7e04cf2) and aborts at main+0x11888ac without adding the
+    already-validated FPakFile to PakFiles.
+    """
+    base = pak_path[:-4]
+    utoc_path = base + '.utoc'
+    ucas_path = base + '.ucas'
+
+    hdr = bytearray(UTOC_HEADER_SIZE)
+    hdr[0:16] = UTOC_MAGIC
+    hdr[16] = UTOC_VERSION
+    # 20..48: TocHeaderSize, TocEntryCount, TocCompressedBlockEntryCount,
+    #         TocCompressedBlockEntrySize, CompressionMethodNameCount,
+    #         CompressionMethodNameLength, CompressionBlockSize
+    struct.pack_into('<7I', hdr, 20, UTOC_HEADER_SIZE, 0, 0, 12, 0, 32, 65536)
+    # 48..64: DirectoryIndexSize=0, PartitionCount=1, ContainerId
+    struct.pack_into('<IIQ', hdr, 48, 0, 1, UTOC_PATCH_CONTAINER_ID)
+    # 64..80: EncryptionKeyGuid = 0
+    # 80..88: ContainerFlags=0, Reserved[3]=0, TocChunkPerfectHashSeedsCount=0
+    # 88..96: PartitionSize = UINT64_MAX (matches stock global.utoc & pakchunk0-Switch2.utoc)
+    struct.pack_into('<Q', hdr, 88, 0xFFFFFFFFFFFFFFFF)
+    # 96..144: TocChunksWithoutPerfectHashCount=0 + Reserved = 0
+
+    with open(utoc_path, 'wb') as f:
+        f.write(hdr)
+    with open(ucas_path, 'wb') as f:
+        f.write(b'\x00' * 16)
+
+    # Verify UTOC header invariants checked by FIoStoreTocResource::Read (main+0x122260)
+    raw = open(utoc_path, 'rb').read()
+    assert len(raw) == 144
+    assert raw[:16] == UTOC_MAGIC
+    assert raw[16] == 8
+    assert struct.unpack_from('<I', raw, 20)[0] == 0x90
+    assert struct.unpack_from('<I', raw, 32)[0] == 0x0C
+    assert struct.unpack_from('<IIQ', raw, 48) == (0, 1, UTOC_PATCH_CONTAINER_ID)
+    assert struct.unpack_from('<Q', raw, 88)[0] == 0xFFFFFFFFFFFFFFFF
+    print(f'[OK] {utoc_path} (144 B, UTOC v8, 0 entries, ContainerId={UTOC_PATCH_CONTAINER_ID:#x}) + .ucas (16 B)')
+    return utoc_path, ucas_path
+
+
 def main() -> None:
     root = r'd:\playground\swap2-hotwheels\work\ue5-config'
     dp_rel = 'hotwheels3/Platforms/Switch2/Config/Switch2DeviceProfiles.ini'
@@ -240,6 +291,8 @@ def main() -> None:
     # parses pakchunk<N> via main+0x865a0 and skips any chunk N not in __chunks via
     # FSwitch2ChunkInstall::GetChunkLocation (main+0xac0). Therefore the patch pak MUST be named
     # pakchunk0-Switch2_P.pak (chunk 0 -> accepted, _P adds +100 mount priority: 103 > 3).
+    # CRITICAL (#56/#57): GUseIoStore (main+0x9e811b0) == 1 requires companion .utoc + .ucas beside
+    # pakchunk0-Switch2_P.pak, otherwise FPakPlatformFile::Mount aborts with "utoc not found".
     jobs = [
         (
             os.path.join(root, 'presets', '8gen2-8gb-bringup.ini'),
@@ -255,6 +308,7 @@ def main() -> None:
         files = [(dp_rel, dp_data), (eng_rel, eng_data)]
         build_pak_v12(out_pak, files)
         verify_pak_v12(out_pak, {dp_rel: dp_data, eng_rel: eng_data})
+        build_empty_utoc_ucas(out_pak)
 
 
 if __name__ == '__main__':
