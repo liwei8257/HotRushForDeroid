@@ -7,20 +7,41 @@ dmsh_vk.lib, index.json, inputs.tsv, _vk_build.json, and vk_delta.tsv.
 """
 import collections
 import os
+import re
 import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path(r'd:\playground\swap2-hotwheels')
+ROOT = Path(__file__).resolve().parent.parent
 PY = str(ROOT / r'.venv\Scripts\python.exe')
 RUNNER = str(ROOT / r'tools\run_vk_build_win.py')
 VK_BUILD = str(ROOT / r'Swap2-Native\dm\gfx\tools\vk_android_build.py')
+CHAIN_H = ROOT / r'Swap2-Native\dm\gfx\nvn\dmsh_chain_vk.h'
 SHADERS = ROOT / r'work\pack\shaders'
 PKG = SHADERS / 'pkg'
 LIB = SHADERS / 'lib'
-VDIR = LIB / 'v-56169c5a249b'
+
+
+def detect_vk_chain():
+    text = CHAIN_H.read_text(encoding='utf-8')
+    m = re.search(r'#define\s+DMSH_VK_CHAIN\s+"([0-9a-fA-F]+)"', text)
+    if not m:
+        raise RuntimeError(f'Could not parse DMSH_VK_CHAIN from {CHAIN_H}')
+    return m.group(1)
+
+
+def driveless_path(p: Path) -> str:
+    # dm/games/game.py splits DM_GAMES_DIR on ':', so strip drive letter on Windows (requires CWD on same drive as ROOT)
+    s = str(p.resolve())
+    if len(s) >= 2 and s[1] == ':':
+        return s[2:]
+    return s
+
+
+VK_CHAIN = detect_vk_chain()
+VDIR = LIB / f'v-{VK_CHAIN}'
 RES = VDIR / 'results'
 SHARDS = SHADERS / 'shards'
 N_WORKERS = 8
@@ -30,8 +51,9 @@ BASE_ENV = {
     **os.environ,
     'PYTHONUTF8': '1',
     'DM_GAME': '0400DBB02626E000',
-    'DM_GAMES_DIR': r'\playground\swap2-hotwheels\work\pack\shaders\profile',
-    'XLATE': str(ROOT / r'tools\dmsh_xlate_win\dmsh_xlate.cmd'),
+    'DM_GAMES_DIR': driveless_path(SHADERS / 'profile'),
+    'XLATE': os.environ.get('XLATE') or str(ROOT / r'tools\dmsh_xlate_win\dmsh_xlate.cmd'),
+    'DM_ALLOW_PATCHED_XLATE': os.environ.get('DM_ALLOW_PATCHED_XLATE', '0'),
     'SPIRV_VAL': str(ROOT / r'tools\libSPIRV-Tools-shared.so'),
     'J': str(THREADS_PER_WORKER),
     'DMSH_VK_BATCH': '64',

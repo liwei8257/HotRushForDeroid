@@ -170,3 +170,37 @@ adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
 - [`work/ue5-config/analysis.md`](work/ue5-config/analysis.md) — UE 5.7.4 Switch 2 配置分析、Overlay 挂载原理与压测指标
 - [`work/pack/toolchain_readiness.md`](work/pack/toolchain_readiness.md) / [`work/pack/pack_summary.md`](work/pack/pack_summary.md) — Windows 端代码重写与 42,914 着色器并发构建流水线
 - [`work/verify/deploy_to_phone.ps1`](work/verify/deploy_to_phone.ps1) — PowerShell 5.1 ADB 一键部署与日志抓取脚本
+
+---
+
+## 6. 2026-12-28 实测进展：Lenovo Legion Y900 13"（`TB522FU` / `HA2G8HTX`）
+
+### 6.1 硬件、驱动与工具链验证
+- **设备**：`LENOVO TB522FU`（`SM8750P` Snapdragon 8 Elite，Adreno 830，Android 17 SDK 37 / ZUXOS `2.5.10.107_ST`，`Linux 6.6.139` 4k 页，`15.0 GiB` RAM，Vulkan 1.3，屏幕 `2560×3840` @ 400 dpi）。
+- **GPU 驱动**：`Swap2-Turnip`（`Mesa 27.0.0-devel git-b83e3d2261`，Vulkan 1.4.370）在 Adreno 830 上通过 `selftest`（600 帧、placed maps、sparse binding、`mip_selftest` 全过）；并已与系统 Qualcomm Vulkan `V@0800.82` 完成对照测试。
+- **Windows 本地构建链**：基于 `v0.2.7-beta` 源码 + APK 内置 `assets/pack/tools.zip` + 本地 `.NET 10.0.405` SDK（`tools/dotnet10-sdk/`）+ `spirv-val 2026.5` + Python 3.14（`pyooz 0.0.8`、`capstone 5.0.7`、`lz4 4.4.5`），已将 `tools/build_shaders_parallel.py`、`tools/run_vk_build_win.py` 与 `work/verify/deploy_to_phone.ps1` 改为动态仓库路径。
+
+### 6.2 已验证修复与性能/温控突破（`Run1` → `Run12a`）
+1. **Render Pass 拆分与温控（`-20°C`）**：`Run1`–`Run2` 实测每帧 `2,380` 次 render pass 拆分中 **`96.5%`（`2,297.8`）来自 `DM_VK_DEPTH_FEEDBACK_SPLIT=1`**；关闭后（**`DM_VK_DEPTH_FEEDBACK_SPLIT=0`**）pass end 降至 **`57.0/frame`（41.7×）**，replay CPU 从 `23.5` 降至 **`2.6–3.0 ms`**，SoC 温度从 `99.6°C` 降至 **`65–79.9°C`**（电池 `30–34°C`，车库 ~`27–28 FPS`）。
+2. **内存与缓冲开关**：
+   - **`DM_VK_TBUF_IMG_ANY=1`** 消除了全部 `94491a2226911645` `TEXTURE_BUFFER` 未绑定错误（`pass 63` `20/256 -> 256/256`）。
+   - **保留 OOM 安全默认策略**（不要设 `DM_MEM_FILEBACK=0` / `DM_VK_PLACE_SHADER_POOLS=1` / `DM_VK_ALIAS=placed`）：`Run10` 证实关闭后进入大世界加载会多占 ~2 GiB 触发 Android 低内存强杀。
+   - **监控开销**：`DM_OVERLAY=1` 独立于 `DM_VK_STATS=0`、`DM_LONGFRAME=0`、`DM_VK_MEM_CENSUS_S=0`，可零额外开销显示帧率。
+3. **着色器修复 #1 — `Workgroup` `ArrayStride`（[`work/pack/fix_wg_stride_rebuild.py`](work/pack/fix_wg_stride_rebuild.py)）**：`v0.2.7-beta` `dmsh_xlate` 让 `Workgroup` 与 `Uniform` 共用带 `ArrayStride` 的 `OpTypeArray`，导致 88 个 CS 着色器被 `spirv-val 2026.5` 拒绝（含进入大世界即命中的 `00e093c8e2ae5317`、`076119204d8e652f`、`f6de9ac29ec44ba0`）。克隆无 `ArrayStride` 类型给 `Workgroup` 指针后，恢复至 **`42,914 / 42,919` OK（`55,735` 模块全过 `spirv-val --target-env vulkan1.3`）**。
+4. **着色器修复 #2 — Ryujinx Ampere `ALdg` 谓词清零覆盖地址寄存器（[`tools/patches/ryujinx-aldg-pred-ra-clobber.patch`](tools/patches/ryujinx-aldg-pred-ra-clobber.patch)）**：
+   - 通过 `DM_NVN_CAPTURE` 抓取 `garage.nvncap` 并由 [`work/pack/inspect_nvncap.py`](work/pack/inspect_nvncap.py) 离线解析，发现 `GPUScene`（`PrimitiveSceneData` 98.9%、`InstanceSceneData` 99.7%）与全部 7 个 indirect draw 的 `instanceCount` 全为 `0`。
+   - 结合 `DM_VK_DISPATCH_LOG=2` 反汇编 `ac8ecb5760d8ec21`（`ScatterUpload`）与 `cc6fbd737608485e`（`InstanceScatterUpload`），定位到 `InstEmitAmpereMem.cs:241-256`（`ALdg`）在 `pred != null` 时先将 `Rd..` 清零再调用 `AGlobalAddress(Ra)`，当 `Rd == Ra` 时将地址寄存器抹成 `0`（影响 **`21,345 / 42,919` 着色器 / 49.7% / `215,492` 条指令**，含 89.4% 的 VS 与 50.5% 的全局 CS）。
+   - 修复后全量重编 `dmsh_vk.lib`（`624,198,797` B，SHA-256 `FFC008A1C97A16549D20894BFC700BFE5E68982B129AA8043BDE373FD04717BC`）。**`Run11` `pscan` 实测 3D 延迟渲染管线已完全恢复**：
+     - G-Buffer（`7323/7326/7325`）：`0/256` → **`121/256`**（`max 0.973 / 0.988 / 0.998`）
+     - HZB（`9132`，全部 10 层）：`0/256` → **`256/256`**
+     - Velocity（`8879`）：`0/256` → **`47/256`**
+     - 光照后 HDR 3D `SceneColor`（`7322`，`1920×1080`）：`0/256` → **`50/256`（`max 2.531 / 1.953 / 2.938`）**
+
+### 6.3 当前唯一阻塞与下次接力方向
+- **精确现象**：3D 车库画面已在 `SceneColor` 绘制出来，但后处理链路输出全黑。
+- **定位**：后处理计算着色器 **`084f9881c2db1bc1`**（`cs_global.bin#2889`）在翻译时触发 `Ryujinx` bindless 句柄解析失败（`translator: Failed to find handle source for bindless access of type "texture2D"`），把 `1920×1080` 输出缓冲写为 `0/256`。全库共有 **`250` 个**同类报错着色器（**`27` 个 CS** 含 `cs_global.bin#2880..#2896`，**`223` 个 PS**）。
+- **`Run12a` 结论**：将 `y900-16gb-1080p30.ini` 切为 UE5 TSR（`r.AntialiasingMethod=4`）后，TSR 自身输出 `7/256` 极暗值（`max 0.000124`）且帧率降至 `9.4 FPS`，而 `084f9881c2db1bc1` **仍被调用并输出 `0/256`**。
+- **下次会话建议**：
+  1. **方案 A（快速验证）**：测 `r.AntialiasingMethod=1`（FXAA）+ `r.TemporalAA.Upsampling=0`，确认是否绕过这 27 个 bindless CS。
+  2. **方案 B（彻底根治）**：修复 `tools/ryujinx_fixed/` 中的 bindless handle 追踪失败（`Failed to find handle source for bindless access of type "texture2D"`），仅重编受影响的 `250` 个着色器后推送 `dmsh_vk.lib` + 清理旧 PSO 缓存复测（若 `y900-16gb-1080p30.ini` 回退到 TAAU `=2`，帧率有望回到 27–30 FPS）。
+  3. 3D 车库与大世界亮屏后，用 [`work/device/env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) 跑满 **≥ 300 s 大世界连续压测**。

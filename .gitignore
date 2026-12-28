@@ -21,6 +21,7 @@
 *.pdb
 *.keys
 *.log
+*.nvncap
 *.png
 
 # Python bytecode & virtual environments
@@ -35,11 +36,16 @@ Swap2-Native/
 downloads/
 game/
 
-# Extracted Windows binary toolchains
+# Extracted Windows binary toolchains & local patched builds
 tools/apk-0.2.7-tools/
 tools/dmsh_xlate_win/
+tools/dmsh_xlate_fixed/
+tools/dotnet10/
+tools/dotnet10-sdk/
+tools/ryujinx_fixed/
 
 # Generated packs, translated shaders, extracted game configs, and built overlays
+0400DBB02626E000-work/
 work/pack/android-pack/
 work/pack/shaders/
 work/ue5-config/extracted/
@@ -48,6 +54,7 @@ work/ue5-config/overlays/
 # On-device runtime logs and local logcat captures
 work/device/app_logs/
 work/verify/app_logs/
+work/verify/y900_app_logs*/
 work/verify/swap2_logcat.txt
 
 # OS clutter

@@ -1,0 +1,46 @@
+--- a/dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Instructions/InstEmitAmpereMem.cs
++++ b/dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Instructions/InstEmitAmpereMem.cs
+@@ -236,17 +236,14 @@
+                 }
+             }
+ 
+-            Operand lblSkip = null;
++            Operand lblElse = null;
++            Operand lblEnd = null;
+ 
+             if (pred != null)
+             {
+-                for (int index = 0; index < count && x.Rd + index < RegisterConsts.RegisterZeroIndex; index++)
+-                {
+-                    context.Copy(Register(x.Rd + index, RegisterType.Gpr), Const(0));
+-                }
+-
+-                lblSkip = Label();
+-                context.BranchIfFalse(lblSkip, pred);
++                lblElse = Label();
++                lblEnd = Label();
++                context.BranchIfFalse(lblElse, pred);
+             }
+ 
+             // The address is read once, before any result is written (the destination may be the address register: LDG.128 R0, [R0.64])
+@@ -267,9 +264,17 @@
+                 context.Copy(Register(x.Rd + index, RegisterType.Gpr), context.Load(storageKind, los[index], his[index]));
+             }
+ 
+-            if (lblSkip != null)
+-            {
+-                context.MarkLabel(lblSkip);
++            if (lblElse != null)
++            {
++                context.Branch(lblEnd);
++                context.MarkLabel(lblElse);
++
++                for (int index = 0; index < count && x.Rd + index < RegisterConsts.RegisterZeroIndex; index++)
++                {
++                    context.Copy(Register(x.Rd + index, RegisterType.Gpr), Const(0));
++                }
++
++                context.MarkLabel(lblEnd);
+             }
+         }
+ 

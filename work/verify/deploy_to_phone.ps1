@@ -21,20 +21,20 @@
 [CmdletBinding()]
 param(
     [string]$Serial = "",
-    [string]$AdbPath = "C:\Users\new\AppData\Local\Android\Sdk\platform-tools\adb.exe",
+    [string]$AdbPath = "",
     [string]$PackageName = "com.swap2native",
     [string]$TitleId = "0400DBB02626E000",
 
-    [string]$ApkPath = "d:\playground\swap2-hotwheels\downloads\swap2-native-0.2.7-beta.apk",
-    [string]$TurnipZipPath = "d:\playground\swap2-hotwheels\downloads\Swap2-Turnip-da3f9ea9b1-release.zip",
-    [string]$ProfileDir = "d:\playground\swap2-hotwheels\work\profile\0400DBB02626E000",
-    [string]$PackDir = "d:\playground\swap2-hotwheels\work\pack\android-pack",
-    [string]$NupPath = "C:\Users\new\Desktop\playground\hot\HOT WHEELS INFINITE RUSH [0400DBB02626E000](v1.0.9)(10 DLC).nup",
-    [string]$EnvFile = "d:\playground\swap2-hotwheels\work\ue5-config\presets\env-0400DBB02626E000.txt",
+    [string]$ApkPath = "",
+    [string]$TurnipZipPath = "",
+    [string]$ProfileDir = "",
+    [string]$PackDir = "",
+    [string]$NupPath = "",
+    [string]$EnvFile = "",
 
     [ValidateSet("8gen2-8gb", "y900-16gb-1080p30")]
     [string]$OverlayPreset = "8gen2-8gb",
-    [string]$OverlayBaseDir = "d:\playground\swap2-hotwheels\work\ue5-config\overlays",
+    [string]$OverlayBaseDir = "",
 
     [switch]$SkipApk,
     [switch]$SkipDriver,
@@ -46,14 +46,33 @@ param(
     [switch]$EnableOverlayInEnv,
     [switch]$GrantAllFilesAccess,
     [switch]$Logcat,
-    [string]$LogOut = "d:\playground\swap2-hotwheels\work\verify\swap2_logcat.txt",
+    [string]$LogOut = "",
     [switch]$PullAppLogs,
-    [string]$PullLogsDir = "d:\playground\swap2-hotwheels\work\verify\app_logs",
+    [string]$PullLogsDir = "",
     [switch]$DryRun
 )
 
 $ErrorActionPreference = "Stop"
 $ExpectedVkChain = "ae007b6c56ae"
+
+$RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..\..")).Path
+if (-not $AdbPath) {
+    $adbCmd = Get-Command adb.exe -ErrorAction SilentlyContinue
+    if ($adbCmd) {
+        $AdbPath = $adbCmd.Source
+    } else {
+        $AdbPath = "D:\platform-tools\adb.exe"
+    }
+}
+if (-not $ApkPath)        { $ApkPath        = Join-Path $RepoRoot "downloads\swap2-native-0.2.7-beta.apk" }
+if (-not $TurnipZipPath)  { $TurnipZipPath  = Join-Path $RepoRoot "downloads\Swap2-Turnip-da3f9ea9b1-release.zip" }
+if (-not $ProfileDir)     { $ProfileDir     = Join-Path $RepoRoot "work\profile\0400DBB02626E000" }
+if (-not $PackDir)        { $PackDir        = Join-Path $RepoRoot "work\pack\android-pack" }
+if (-not $NupPath)        { $NupPath        = Join-Path $RepoRoot "HOT WHEELS INFINITE RUSH [0400DBB02626E000](v1.0.9)(10 DLC).nup" }
+if (-not $EnvFile)        { $EnvFile        = Join-Path $RepoRoot "work\ue5-config\presets\env-0400DBB02626E000.txt" }
+if (-not $OverlayBaseDir) { $OverlayBaseDir = Join-Path $RepoRoot "work\ue5-config\overlays" }
+if (-not $LogOut)         { $LogOut         = Join-Path $RepoRoot "work\verify\swap2_logcat.txt" }
+if (-not $PullLogsDir)    { $PullLogsDir    = Join-Path $RepoRoot "work\verify\app_logs" }
 
 # --- Helpers ---
 
