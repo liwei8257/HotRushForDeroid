@@ -1,6 +1,7 @@
 # Agent & Developer Handoff — Hot Wheels Infinite Rush (`0400DBB02626E000`)
 
 > **用途 / Purpose**: 供新会话 Agent 或开发者在 **今晚（Lenovo Legion Y900 13" 16GB 实测）** 与 **明天（Galaxy S23 8 Gen 2 8GB Stage-2 内存优化进入 3D 实机游玩）** 无缝接力。
+> **Y900 新会话直接读**: [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md)（独立零重复交接文档：含当前 `dba9a71` 状态、本机工具路径、唯一阻塞 `BindlessElimination.cs:67`、增量重编命令与进游戏按键顺序）。
 > **目标游戏**: *Hot Wheels Infinite Rush*（Title ID `0400DBB02626E000`，Switch 2 Base `v0` / `1.0.9`，Milestone CL `1909827`，UE `5.7.4`，SDK `20.5.15`，NVN2）
 > **Android 宿主**: `Swap2-Native 0.2.7-beta`（`com.swap2native`，Vulkan chain `ae007b6c56ae`，ABI `7e14cf450ab9`）+ `Swap2-Turnip`
 
@@ -174,6 +175,8 @@ adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
 ---
 
 ## 6. 2026-12-28 实测进展：Lenovo Legion Y900 13"（`TB522FU` / `HA2G8HTX`）
+
+> 完整新 Agent 接力清单（工具路径、`BindlessElimination.cs:67` 增量重编命令、TSR→TAAU 提醒、ADB 进游戏按键顺序）请直接看 [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md)。
 
 ### 6.1 硬件、驱动与工具链验证
 - **设备**：`LENOVO TB522FU`（`SM8750P` Snapdragon 8 Elite，Adreno 830，Android 17 SDK 37 / ZUXOS `2.5.10.107_ST`，`Linux 6.6.139` 4k 页，`15.0 GiB` RAM，Vulkan 1.3，屏幕 `2560×3840` @ 400 dpi）。
