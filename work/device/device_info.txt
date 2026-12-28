@@ -1,0 +1,93 @@
+Device Inspection Report — RFCW7171HKF
+======================================
+
+1. ADB Connection
+-----------------
+Serial:     RFCW7171HKF
+State:      device (authorized)
+Product:    dm1qsqw
+Model:      SM_S911U
+Device:     dm1q
+
+2. Hardware & OS Properties
+---------------------------
+ro.product.model:         SM-S911U (Samsung Galaxy S23, US variant)
+ro.product.marketname:    (empty)
+ro.product.manufacturer:  samsung
+ro.product.brand:         samsung
+ro.product.device:        dm1q
+ro.soc.model:             SM8550 (Snapdragon 8 Gen 2)
+ro.soc.manufacturer:      QTI
+ro.board.platform:        kalama
+ro.hardware:              qcom
+ro.product.cpu.abi:       arm64-v8a
+ro.build.version.release: 15
+ro.build.version.sdk:     35
+ro.build.display.id:      AP3A.240905.015.A2.S911USQS6DYI3
+
+3. GPU & Graphics Drivers
+-------------------------
+GPU:                      Qualcomm Adreno (TM) 740
+SurfaceFlinger GLES:      Qualcomm, Adreno (TM) 740, OpenGL ES 3.2 V@0676.71 (GIT@0072b4b1a5, Icba6ef92d0, 1745003948) (Date:04/19/25)
+Vulkan feature version:   4206592 (0x403000 = Vulkan 1.3.0), level=1, compute, deqp.level=132514561
+ro.hardware.vulkan:       adreno
+ro.hardware.egl:          adreno
+ro.gfx.driver.0:          com.samsung.gamedriver.sm8550 (versionName=15.0.00.0)
+ro.gfx.driver.1:          com.qualcomm.qti.gpudrivers.kalama.api33 (versionName=0.1.0)
+
+4. Memory & Swap (ZRAM)
+-----------------------
+free -h:
+  Mem:   total=6.9G, used=6.4G, free=507M, shared=11M, buffers=2.4M
+  Swap:  total=4.0G, used=1.2G, free=2.7G
+
+/proc/meminfo highlights:
+  MemTotal:        7,243,936 kB (~6.91 GiB usable; 8 GB nominal RAM)
+  MemFree:           559,388 kB
+  MemAvailable:    3,694,516 kB (~3.52 GiB available)
+  Cached:          2,937,744 kB
+  SwapTotal:       4,194,300 kB (~4.00 GiB ZRAM/Swap)
+  SwapFree:        2,884,860 kB (~2.75 GiB free)
+  SwapCached:        114,128 kB
+
+5. Storage (/sdcard)
+--------------------
+Filesystem:  /dev/fuse mounted on /storage/emulated
+Size:        104G (109,002,700 1K-blocks = 103.95 GiB)
+Used:        17G  (17,329,076 1K-blocks = 16.53 GiB, 16%)
+Available:   87G  (91,542,552 1K-blocks = 87.30 GiB / ~93.74 GB decimal)
+
+Capacity check for Hot Wheels (.nup ~15 GB + PC-built android-pack):
+  SAFE TO PUSH. Pushing ~15.2 GB leaves ~72 GiB free (~30% total usage).
+  (.nup NOT pushed yet per instructions.)
+
+6. Swap2-Native APK & Permissions
+---------------------------------
+APK:          d:\playground\swap2-hotwheels\downloads\swap2-native-0.2.7-beta.apk (131,185,389 bytes)
+Install:      Success (adb install -r)
+Package:      com.swap2native
+AppOps:       MANAGE_EXTERNAL_STORAGE granted (both --uid and package)
+              Verified via `appops get com.swap2native MANAGE_EXTERNAL_STORAGE`:
+                Uid mode: MANAGE_EXTERNAL_STORAGE: allow
+                MANAGE_EXTERNAL_STORAGE: allow
+
+7. Switch2 Directory Tree & Turnip Driver
+-----------------------------------------
+Created directories:
+  /sdcard/Switch2/Games
+  /sdcard/Switch2/Work/0400DBB02626E000
+  /sdcard/Switch2/Mods/0400DBB02626E000
+  /sdcard/Switch2/profiles/0400DBB02626E000
+  /sdcard/Switch2/drivers
+  /sdcard/Switch2/Shaders
+
+GpuDriver.java findings (Swap2-Native/android/app/src/main/java/dev/nxnative/android/GpuDriver.java):
+  - App auto-scans ONLY `c.getExternalFilesDir(null)/gpu_drivers/` ->
+    `/sdcard/Android/data/com.swap2native/files/gpu_drivers/`
+  - Unpacks installed drivers into private `files/gpu_drivers/<meta.name>/` and sets `DM_VK_DRIVER=<dir>`.
+  - Also supports ADB intent install & select:
+    `am start -n com.swap2native/dev.nxnative.android.MainActivity --es gpu_driver_zip <path-on-phone>`
+
+Turnip driver pushed (Swap2-Turnip-da3f9ea9b1-release.zip, 2,549,131 bytes):
+  1) /sdcard/Switch2/drivers/Swap2-Turnip-da3f9ea9b1-release.zip (requested path)
+  2) /sdcard/Android/data/com.swap2native/files/gpu_drivers/Swap2-Turnip-da3f9ea9b1-release.zip (app auto-scan folder)

@@ -1,0 +1,55 @@
+# Hot Wheels Infinite Rush (Switch 2, base v0, version 1.0.9, Milestone CL 1909827). External bring-up profile for Android (Swap2-Native 0.2.7-beta).
+# Unreal Engine 5.7.4 (SDK MW+EpicGames+UnrealEngine-5_7_4 in main; SF_GLSL_SWITCH2-SP_GLSL_SWITCH2 shaders in IoStore), SDK 20.5.15 built for the Switch 2 (Ounce), NVN2,
+# Wwise sound, NintendoSDK_movie (subsdk0, Intro.mp4). Modules main + subsdk0 (NintendoSDK_movie) + sdk. Packed from a NUP container; the 10 DLC add-ons are empty licence entitlements.
+# Modeled on Orbitals (040032B023CA4000) and dm/games/profile_guess.py; ue_set rows are omitted for Swap2-Native 0.2.7-beta compatibility.
+# Format: see dm/games/README.md
+
+# ---- Identity ----
+title_id	0400DBB02626E000
+program_id	0400DBB02626E000
+
+# ---- App ----
+name	Hot Wheels Infinite Rush
+ipa	HotWheelsInfiniteRush.ipa
+app_category	public.app-category.racing-games
+# 3D arcade racing game: sticks and triggers in use
+pad_layout	full
+# Handheld mode (as Orbitals 040032B023CA4000): Unreal's Switch 2 handheld profile targets a lighter internal resolution than docked; DM_OPMODE overrides
+op_mode	handheld
+
+# ---- Versions ----
+# v0 is the base package version in the NUP; display version 1.0.9 (CL 1909827, Dec 03 2026)
+build	v0	1.0.9	main=e23ebab4466a4e0105140f2196f75e67	subsdk0=2f1ad4154aecbb0c128030906af67685	sdk=820cd7d096aac448693f504400cc2375
+package	v0
+shader_versions	v0
+
+# ---- Files ----
+modules	main subsdk0 sdk
+romfs_marker	hotwheels3/Content/Paks/pakchunk0-Switch2.ucas
+zip_store	.mp4:.nro:.pak:.ttf:.txt:.ucas:.utoc
+
+# ---- Graphics ----
+# UE5 NVN2 sets near-zero NVN depth (nvnDeviceSetDepthMode); offline pipeline bases use main0_z
+depth_mode	zero
+# Turnip renders every pass in system memory (as Orbitals 040032B023CA4000 for UE5 vertex-heavy depth prepass on Adreno/Turnip)
+turnip_env	TU_DEBUG=sysmem
+# Unreal's dynamic resolution reads GPU time between a frame's timestamp reports
+gpu_timestamps	segment
+
+# ---- Memory ----
+# Unreal Engine 5.7.4: nninitStartup reserves the engine region; the rewriter's engine-wide rules cut FMallocBinned3 (ue_malloc.py: ctor 0xac100, call 0x13570)
+# and cap the engine region to the alias region (ue_region.py: reserve 0x13550), after sdk_patches.py cuts sdk 820cd7d096aac448693f504400cc2375's node area to 62 MB.
+# Android Switch 2 layout (as Orbitals): 16 GB alias region (address space only), 256 MB stack, 9 GB Switch 2 application pool.
+# The NPDM declares 40 MB (0x2800000) of system resource (virtual address memory on) and 6 cores (0x3f, ideal core 0).
+mem_reserve	0x550000000
+mem_alias	0x400000000
+mem_stack	0x10000000
+app_pool	0x240000000
+sys_resource	0x2800000
+core_mask	0x3f
+ideal_core	0
+
+# ---- Shader split ----
+# Two IoStore shader libraries in pakchunk0-Switch2.utoc (ShaderArchive-Global-SF_GLSL_SWITCH2-SP_GLSL_SWITCH2 and ShaderArchive-hotwheels3_Chunk0-SF_GLSL_SWITCH2-SP_GLSL_SWITCH2, 2,799 ShaderCode groups)
+shader_groups	ShaderArchive-Global-=global ShaderArchive-=game
+shader_note	Hot Wheels Infinite Rush shaders

@@ -1,0 +1,55 @@
+# ============================================================================
+# Strict ignore rules: NEVER track game dumps, extracted assets, shaders,
+# APKs, keys, binaries, logs, screenshots, or vendor clones.
+# ============================================================================
+
+# Game dumps, archives, packages, and binary artifacts
+*.nup
+*.nsp
+*.xci
+*.nca
+*.pak
+*.utoc
+*.ucas
+*.bin
+*.lib
+*.apk
+*.zip
+*.dll
+*.exe
+*.so
+*.pdb
+*.keys
+*.log
+*.png
+
+# Python bytecode & virtual environments
+.venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Vendor clones, downloads, and user-supplied game dumps
+Swap2-Native/
+downloads/
+game/
+
+# Extracted Windows binary toolchains
+tools/apk-0.2.7-tools/
+tools/dmsh_xlate_win/
+
+# Generated packs, translated shaders, extracted game configs, and built overlays
+work/pack/android-pack/
+work/pack/shaders/
+work/ue5-config/extracted/
+work/ue5-config/overlays/
+
+# On-device runtime logs and local logcat captures
+work/device/app_logs/
+work/verify/app_logs/
+work/verify/swap2_logcat.txt
+
+# OS clutter
+.DS_Store
+Thumbs.db

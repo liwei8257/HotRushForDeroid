@@ -1,0 +1,30 @@
+# ============================================================================
+# Swap2-Native Per-Game Environment — Hot Wheels Infinite Rush (0400DBB02626E000)
+# Active Profile: A — Validation Phone (Galaxy S23, Snapdragon 8 Gen 2, 8 GB RAM)
+# On-device path: /sdcard/Android/data/com.swap2native/files/env-0400DBB02626E000.txt
+# ============================================================================
+
+# Handheld mode (disables Software Lumen GI/Reflections & Volumetric Fog):
+DM_OPMODE=0
+DM_WINDOW_SIZE=1280x720
+DM_FPS_TARGET=30
+
+# Critical OOM guards for 8 GB unified RAM:
+DM_VK_RAM_SAVER=1
+DM_MEM_FILEBACK=1
+DM_MEM_FILEBACK_KINDS=shader,texture
+DM_VK_PSO_SLOTS=1
+
+# Present-stage FSR 1 upscale from 720p swapchain to phone screen:
+DM_VK_PRESENT_FILTER=fsr1
+DM_VK_FSR_SHARP=0.25
+
+# Mount UE5 Pak v12 _P.pak config overlay (8gen2-8gb-bringup.ini: 768 MB pool, 720p30):
+DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
+
+# Zero/low-overhead Tier-1 Telemetry (interactive tuning):
+DM_OVERLAY=1
+DM_VK_STATS=1
+DM_VK_MEM_CENSUS_S=10
+DM_LONGFRAME=1
+DM_LONGFRAME_THREADS=0

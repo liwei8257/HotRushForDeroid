@@ -1,0 +1,90 @@
+# ============================================================================
+# Swap2-Native Per-Game Environment Notes — Hot Wheels Infinite Rush
+# Title ID: 0400DBB02626E000 (v1.0.9)
+#
+# On-device file path (swap2-native-0.2.7-beta.apk uses package ID com.swap2native):
+#   /sdcard/Android/data/com.swap2native/files/env-0400DBB02626E000.txt
+#   (run `chmod 666` after adb push; DM_SAVE is disallowed in com.swap2native)
+#
+# IMPORTANT FINDING ON DM_VK_DLSS (SGSR2 / FSR 3.1):
+#   Verified from hotwheels3.uproject (NintendoDLSS Enabled=false),
+#   ignitioncore/Config/DefaultEngine.ini (r.NGX.DLSS.Enable=false), and
+#   GlobalShaderCache-SP_GLSL_SWITCH2.bin (0 DLSS shaders):
+#   This game does NOT invoke NVN2 DLSS. It uses UE5 TAAU (r.AntiAliasingMethod=2).
+#   Therefore, DM_VK_DLSS=3 (Snapdragon GSR2) and DM_VK_DLSS=4 (AMD FSR 3.1)
+#   are harmless no-ops here. Present-stage upscaling uses DM_VK_PRESENT_FILTER
+#   (nearest / bilinear / bicubic / fsr1) or DM_VK_FSR=1 + DM_VK_FSR_SHARP.
+# ============================================================================
+
+# ----------------------------------------------------------------------------
+# PROFILE A — Validation Phone: Snapdragon 8 Gen 2 (Adreno 740), 8 GB RAM
+# (Uncomment this block for initial bring-up on RFCW7171HKF)
+# ----------------------------------------------------------------------------
+# Handheld mode disables Software Lumen GI/Reflections & Volumetric Fog even without a _P.pak:
+DM_OPMODE=0
+DM_WINDOW_SIZE=1280x720
+DM_FPS_TARGET=30
+
+# Critical OOM guards for 8 GB unified RAM:
+DM_VK_RAM_SAVER=1
+DM_MEM_FILEBACK=1
+DM_MEM_FILEBACK_KINDS=shader,texture
+DM_VK_PSO_SLOTS=1
+
+# Present-stage FSR 1 upscale from 720p swapchain to phone screen:
+DM_VK_PRESENT_FILTER=fsr1
+DM_VK_FSR_SHARP=0.25
+
+# Mount UE5 patch pak built from 8gen2-8gb-bringup.ini + Switch2Engine-offline-no-eos.ini
+# Place pak at <overlay>/hotwheels3/Content/Paks/pakchunk0-Switch2_P.pak
+# (MUST be chunk 0 because rom:/__chunks lists only "0"; pakchunk99 is skipped by UE5)
+# DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
+
+# ----------------------------------------------------------------------------
+# TELEMETRY — Low / Zero-Overhead FPS, CPU & GPU Monitoring
+# ----------------------------------------------------------------------------
+# Tier 1 (default below — interactive tuning, ~0% game GPU overhead):
+#   - DM_OVERLAY=1 draws Android TextViews (no game Vulkan passes; enable "1% Low"
+#     in Settings -> Overlay items). Also logs "[vk] fps:" every 15 s to logcat.
+#   - DM_VK_STATS=1 logs CPU recording ms/frame + draw/pass counts every 300 frames (~0% cost).
+#   - Submission GPU busy/span timestamps are always-on async (2 queries/part, no GPU stall).
+#   - DM_VK_MEM_CENSUS_S=10 tracks RSS/PSS/MemAvailable every 10 s (essential on 8 GB RAM).
+DM_OVERLAY=1
+DM_VK_STATS=1
+DM_VK_MEM_CENSUS_S=10
+DM_LONGFRAME=1
+# Set DM_LONGFRAME_THREADS=0 to stop 250 ms background /proc/self/task polling during A/B tests:
+DM_LONGFRAME_THREADS=0
+
+# Tier 2 (absolute zero UI-compositor overhead for headless ADB A/B benchmarking):
+#   Change DM_OVERLAY=0 above and capture logcat -s Swap2Native + external ADB sysfs poller.
+#
+# AVOID leaving these ON during FPS tuning (measurable GPU/CPU overhead):
+#   DM_VK_GPUPROF=300         # stalls GPU once every 300 frames (use ONLY for pass bisection)
+#   DM_VK_GPUPROF_DRAWS=1     # breaks Adreno GMEM tiling — heavy slowdown on timed frame!
+#   DM_VK_PROF=1              # per-draw CPU timing overhead
+#   DM_VK_PIPE_STATS=1        # forces shader pipeline recompiles (stutter!)
+# Optional brief check for present scaling cost (fsr1 vs nearest):
+# # DM_VK_PRESENT_GPUTIME=1
+
+# ----------------------------------------------------------------------------
+# PROFILE B — Target Tablet: Lenovo Legion Y900 13" (Snapdragon 8 Elite /
+#             Adreno 830, 16 GB RAM, 3840x2560 -> 3840x2160 16:9 game area)
+# (Replace Profile A lines above with this block when deploying to Y900)
+# ----------------------------------------------------------------------------
+# DM_OPMODE=0
+# DM_WINDOW_SIZE=1920x1080
+# DM_FPS_TARGET=30
+#
+# Exact 2x2 integer scale (1920x1080 -> 3840x2160) with zero interpolation blur,
+# OR use fsr1 / bicubic if you prefer slightly smoother diagonals:
+# DM_VK_PRESENT_FILTER=nearest
+# # Alternative: DM_VK_PRESENT_FILTER=fsr1  (with DM_VK_FSR_SHARP=0.5)
+#
+# Optional: mount UE5 patch pak built from y900-16gb-1080p30.ini
+# DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
+#
+# (Inert/no-op for v1.0.9 because NintendoDLSS is disabled; kept for reference
+#  only if a future update enables NVN2 DLSS:)
+# # DM_VK_DLSS=3        # Snapdragon GSR2 3-pass (default DLSS stand-in)
+# # DM_VK_DLSS=4        # AMD FSR 3.1 (DM_VK_FSR3_SHARP=0.5)
