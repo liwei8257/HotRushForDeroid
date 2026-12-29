@@ -42,7 +42,7 @@ CUTS = {
     #    change Type 1 flags 0xa1 -> 0xa4 (CPU_CACHED|GPU_CACHED|COMPRESSIBLE so Free calls nvnMemoryPoolMap instead of
     #    GetBufferAddress and fbk stays 0 with 0 tmpfile syscalls / 0 DMA-BUF), and skip GetBufferAddress for pool_type
     #    < 2 via a 168-byte .text-only cave at 0xac4e0..0xac588 (176 B free before 0xac638). Type 2/3/4/5 are untouched.
-    # 5) Startup offline network-failure popup skip (20 B total, 0 cave bytes, 100% NULL- & save-safe): in Swap2-Native
+    # 5) Startup offline network-failure popup skip (68 B total, 0 cave bytes, 100% NULL- & save-safe): in Swap2-Native
     #    offline play, nn::nifm::IsNetworkAvailable returns 0 so Title Screen "PRESS ANY BUTTON" triggers two blocking
     #    in-game UE5 dialogs before Main Menu / Garage / Open World:
     #    (a) Popup #1 ("A communication error has occurred. [A] OK") from UMpProfileInitializationFsmState::ShowErrorDialog
@@ -50,11 +50,16 @@ CUTS = {
     #        At main+0x4bcf274, replace ldrb w8, [x19, #0x49] (this->bShowErrors) with mov w8, #0 so it takes the built-in
     #        bShowErrors==false path (0x4bcf2b0), leaving NumActiveDialogs ([+0x170]) == 0 and letting State 11 immediately
     #        emit "Error".
-    #    (b) Popup #2 ("Milestone services can not be reached. Some contents will not be accessible. [A] RETRY / CANCEL")
-    #        from hotwheels3::URetryLoginFsmState::OnEnter (main+0x531f240, OnExit is empty ret 0xd50). Replace its
-    #        prologue (4 insns, 16 B, PAC-safe tail call, 0 internal branch targets into +4..+c) with:
-    #        ldur x1, [x0, #0x64]; mov w2, wzr; mov w3, wzr; b #0x0405c86c — immediately executing the exact CANCEL
-    #        callback path (UFsmState::Transition(this, this->CancelTransition, 0, 0)) without spawning Popup #2.
+    #    (b) Popup #2 ("Milestone services can not be reached. Some contents will not be accessible. [A] RETRY / CANCEL",
+    #        loc key DIALOG-OL_MILENET-CONTENTS-LOCKED, used by UGCServicesInitializationFsmStateBP,
+    #        StartupInitializeContestTimersFsmContainerStateBP, FSMCS_StartupSyncAffiliateRewards, and
+    #        StartupClientUploadProfileFSMStateBP — all subclasses of UIgnitionOnlineOperationsWithLoginState) from
+    #        UIgnitionOnlineOperationExecutableFSMState::OnEnter (main+0x4bb343c, button array [4=RETRY, 8=CANCEL]).
+    #        Right after MainState (x20) is resolved and stored to [x19+0x48] at main+0x4bb34b0, replace 0x4bb34b4..0x4bb34f4
+    #        (16 insns, 64 B, 0 branch targets into range) with the exact CANCEL callback path (0x4bb73d8..0x4bb740c):
+    #        set bDialogShown ([x19+0x58]) = 1 and DialogPtr ([x19+0x50]) = NULL (so Tick 0x4bb3728 & OnExit 0x4bb33c8 are
+    #        no-ops), call MainState->OnOperationsCancelled() (0x4bc3bc0) if x20 != NULL, build FName("Error") at [sp],
+    #        call UFsmState::Transition(this, FName("Error"), 0, 0) (0x405c86c), and branch to epilogue 0x4bb3710 (retab).
     #    OnlineSubsystemNintendo, MileNetOnline, nn::account, and save0: (nn::fs::MountSaveData) remain 100% untouched.
     'e23ebab4466a4e0105140f2196f75e67': [
         (0x1356c, 'e1031faa', '33640294', 'nninitStartup: mov x1, xzr → bl #0xac638 to initialize UE 5.7.4 fixed-malloc globals before OBS_UE_MALLOC'),
@@ -78,7 +83,7 @@ CUTS = {
         (0x13d0650, '7f061c72', 'c76fb317', 'SubAllocator::Allocate path 3 (fallback): skip nvnMemoryPoolGetBufferAddress for pure-texture pool_type < 2'),
         (0xac4e0, '6bf17dd360030291e103142a6b2100d16809c89a4a651d12e4031f2a29010a4b08fd001108657a92b502088b28fd0011e20315aa1c651a125a0200947a8f0ab8e9031baab5021c8b75831ff8288d00fc740700b9df02176b82f8ff546a3300910c088052080180522b0080522e0080521f2003d51f2003d51f2003d51f2003d5ed03082a08250e0b8c651a53ce651a536b0500119f01146b43ffff54ae7d03536c0300b92b0100b9', '016140fd010100fd016d40fd010d00fd017940fd011900fd018540fd012500fd89048052090900b9092100b9093900b9095100b9a9ee04b00a02a0522add07b9c8fbe51568a240391f0900714200005444384c14bf061c723b384c14c8a240391f090071420000546d8f4c147f061c72628f4c1488a240391f0900714200005402904c147f061c72f78f4c14e80f40f908a140391f0900714200005440904c147f061c7234904c14', 'Pure-texture NVN2 pool init + skip-GetBufferAddress trampolines in dead cut FMallocBinned3 ctor space (0xac4e0..0xac588)'),
         (0x4bcf274, '68264139', '08008052', 'UMpProfileInitializationFsmState::ShowErrorDialog: ldrb w8, [x19, #0x49] (bShowErrors) -> mov w8, #0 (skip Popup #1 cleanly)'),
-        (0x531f240, '7f2303d5ff0305d1fd7b0ea9fc6f0fa9', '014046f8e2031f2ae3031f2a88f5b417', 'URetryLoginFsmState::OnEnter: tail-call UFsmState::Transition(this, CancelTransition [+0x64], 0, 0) to skip Popup #2 cleanly'),
+        (0x4bb34b4, 'b30000b488000034e00313aa1ce7dd96c8024039ffcf03a9930000b468000034e00313aa16e7dd96e0e30091e1030191d488e296602640f9ee3f0094e8630091', '28008052686201397f2a00f9740000b4e00314aabe41009401ac01b021340c91e0030091cab6d996e10340f9e00313aae2031f2ae3031f2ae0a4d29788000014', 'UIgnitionOnlineOperationExecutableFSMState::OnEnter: execute CANCEL path (OnOperationsCancelled + Transition("Error")) inline to skip Popup #2 (DIALOG-OL_MILENET-CONTENTS-LOCKED)'),
     ],
 }
 
@@ -99,10 +104,10 @@ BINDING = [
      'now': 'build', 'goal': 'host', 'purpose': 'keep non-buffer texture pools out of unswappable GPU DMA-BUF and enable DM_MEM_FILEBACK_KINDS=texture in Swap2-Native 0.2.7-beta',
      'why': 'UE5 Switch 2 NVN2RHI sets SHADER_CODE (0x40) on Type 2 pools holding textures and unconditionally calls nvnMemoryPoolGetBufferAddress on every pool; '
             'teaching hle_nvn.c/vka_mem.c to defer placement of non-linear/non-buffer texture pools and ignore unused GetBufferAddress calls would fix this host-wide'},
-    {'what': 'Skip Title Screen offline communication/MileNet retry popups (main+0x4bcf274 & main+0x531f240)',
+    {'what': 'Skip Title Screen offline communication/MileNet retry popups (main+0x4bcf274 & main+0x4bb34b4)',
      'now': 'build', 'goal': 'build', 'purpose': 'game-specific Milestone Ignition/hotwheels3 offline UX polish',
-     'why': 'In offline emulation (nn::nifm::IsNetworkAvailable == 0), UMpProfileInitializationFsmState and URetryLoginFsmState '
+     'why': 'In offline emulation (nn::nifm::IsNetworkAvailable == 0), UMpProfileInitializationFsmState and UIgnitionOnlineOperationExecutableFSMState '
             'present two blocking dialogs after PRESS ANY BUTTON; .ini overrides cannot suppress either without hitting an infinite '
-            'State 5 hang or MileNet NULL dereference, so taking the built-in bShowErrors==false and CancelTransition paths is a '
-            'clean 20-byte build-specific cut'},
+            'State 5 hang or MileNet NULL dereference, so taking the built-in bShowErrors==false and CANCEL (OnOperationsCancelled + "Error") '
+            'paths is a clean 68-byte build-specific cut'},
 ]

@@ -1,6 +1,6 @@
 # Agent Handoff — Lenovo Legion Y900 (`HA2G8HTX`) 零重复接力文档
 
-> **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照、彩虹块、远景暗带、8 GB OOM 与 `20 ms` 单着色器 GPU 瓶颈均已在 2026-12-29 `boot7`–`boot15` 全部 100% 无损根治并通过实机验证！**（8 GB S23 `boot15` 实机已达：**开放世界 `28.8–29.1 FPS` [`GPU p50 = 32.08–32.20 ms`]**、**车库锁 `30.0 FPS` [`GPU p50 = 19.97 ms`]**、**`SoC 64.5°C` [`-19.6°C`, 零热节流]**、**120+ s 零 OOM / 零暗带 / 零彩虹块**！）。今晚直接在 16 GB Y900 上同步最新 **`patches.py` (`150EE278...`)** + **`main.patched.bin` (`81D6EC1950...`)** + **`dmsh_vk.lib` (`E0324864...`)** 并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
+> **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照、彩虹块、远景暗带、8 GB OOM、`20 ms` 单着色器 GPU 瓶颈与启动双离线联网弹窗均已在 2026-12-29 `boot7`–`boot17` 全部根治并通过实机验证！**（8 GB S23 `boot15` 实机已达：**开放世界 `28.8–29.1 FPS` [`GPU p50 = 32.08–32.20 ms`]**、**车库锁 `30.0 FPS` [`GPU p50 = 19.97 ms`]**、**`SoC 64.5°C` [`-19.6°C`, 零热节流]**、**120+ s 零 OOM / 零暗带 / 零彩虹块**；`boot17` 单按 `A` 跳过全部启动离线弹窗直达 `+ Continue`！）。今晚直接在 16 GB Y900 上同步最新 **`patches.py` (`D971F1A4...`)** + **`main.patched.bin` (`0768DF4F...`)** + **`dmsh_vk.lib` (`E0324864...`)** 并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
 
 - **更新日期**：2026-12-29（含 `boot7`–`boot15` 全部画质、无损内存与 `-20 ms` GPU 性能突破）
 - **仓库**：`https://github.com/liwei8257/HotRushForDeroid.git`（分支 `main`）
@@ -13,7 +13,7 @@
   - [`work/bindless/patch_vk_results.py`](work/bindless/patch_vk_results.py) — 图形管线 `DMSH_VK_BF_FETCH1D`（14,122 着色器）+ `DMSH_VK_DIM_UINT` / `OpTypeImage(u32)`（2,731 着色器 / 3,331 变体）离线后处理
   - [`work/bindless/patch_fetch1d_to_tbuf.py`](work/bindless/patch_fetch1d_to_tbuf.py) — **`boot13` 零拷贝 `UNIFORM_TEXEL_BUFFER` 重写**（`12,030` VS/FS 着色器 / `22,832` 绑定，100% 无损削减 `-544..608 MiB image blocks`）
   - [`work/bindless/patch_shuffle_halves_vars.py`](work/bindless/patch_shuffle_halves_vars.py) — **`boot15` `vka_spv_shuffle_halves` 纯 SSA 提升**（`141` 着色器 / `143` 模块 / `14,784` shuffle，含 `3dbb0b2e5a3c11e6` `512/512`，100% 无损且 GPU 无关，消除 `20.06–21.5 ms` Adreno Turnip 旋转循环卡顿 & `-19.6°C` SoC！）
-  - [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py)（SHA-256 `150EE278...`）— `CopySharedMips` CPU-tail-copy cave（根除所有彩虹块）+ **`boot11` Cut #4 纯纹理 NVN2 池分离**（100% 无损削减 `-777 MiB placed pools`）
+  - [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py)（SHA-256 `D971F1A4...`）— `CopySharedMips` CPU-tail-copy cave（根除所有彩虹块）+ **`boot11` Cut #4 纯纹理 NVN2 池分离**（100% 无损削减 `-777 MiB placed pools`）+ **`boot17` Cut #5 消除全部启动双离线联网弹窗**（`0x04bcf274` + `0x04bb34b4`）
 
 ---
 
@@ -125,7 +125,7 @@
 
 ## 5. 今晚 Y900 (`HA2G8HTX`) 精确部署与 5 分钟大世界验收步骤
 
-> 所有 `boot7`–`boot15` 补丁均已在仓库就绪。若你直接带回公司电脑构建好的 `work\pack\android-pack\`（含 `boot11` `main.patched.bin` **`81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`**、`patches.py` **`150EE278E18704061A2619F617FA0014C73409471DA04A8AE80C0DFCF6924F2B`** 与 `boot15` `shaders\v-ae007b6c56ae\dmsh_vk.lib` **`E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637`**），**可跳过第 1–2 步直接执行第 3 步部署**！
+> 所有 `boot7`–`boot17` 补丁均已在仓库就绪。若你直接带回公司电脑构建好的 `work\pack\android-pack\`（含 `boot17` `main.patched.bin` **`0768DF4F3EE77180A0408C714E564E658E799CFB2F7F1F9C0F4636C9A9FAE03A`**、`patches.py` **`D971F1A4B7D5978A3D5EF4BD0B590EA11CF9D8ED00A03376926EB170738C3B2A`** 与 `boot15` `shaders\v-ae007b6c56ae\dmsh_vk.lib` **`E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637`**），**可跳过第 1–2 步直接执行第 3 步部署**！
 
 ### 步骤 1（仅在家中电脑本地复现构建时需要）：重编 `dmsh_xlate_fixed` + 3 步离线后处理
 1. `git pull origin main` 拉取最新补丁、脚本与 `patches.py`。
@@ -157,7 +157,7 @@ $env:DM_GAMES_DIR = "\playground\swap2-hotwheels\work\profile"   # 按本机同�
 $env:DM_REWRITE_J = "1"
 .\.venv\Scripts\python.exe tools\apk-0.2.7-tools\scripts\pack_android.py --in-process --code-only --out work\pack\android-pack "<PATH_TO_NUP>"
 ```
-核验 `rewrite_main.log` 为 `0` `[RED]`、`cuts 21`、`main.patched.bin` 为 **`171,056,916` B**（SHA-256 **`81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`**）。
+核验 `rewrite_main.log` 为 `0` `[RED]`、`cuts 23`、`main.patched.bin` 为 **`171,056,916` B**（SHA-256 **`0768DF4F3EE77180A0408C714E564E658E799CFB2F7F1F9C0F4636C9A9FAE03A`**）。
 
 ### 步骤 3：生成 Y900 Overlay 并推送到 Y900（**务必推送 `patches.py` 并清空旧 PSO 缓存！**）
 1. 生成最新 TAAU 版 Y900 overlay（`27,011` / `144` / `16` B）：

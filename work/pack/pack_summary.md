@@ -136,3 +136,12 @@
   - Binary Capstone verification in `main.patched.bin`: **22/22** custom `CUTS` match bit-for-bit, including Cut #5 (`0x04bcf274`: `mov w8, #0`; `0x0531f240`: `ldur x1, [x0, #0x64]; mov w2, wzr; mov w3, wzr; b #0x405c86c`), Cuts #1–#4, and `0x13570` (`OBS_UE_MALLOC`) intact.
   - `sdk.patched.bin`: `17,596,276` B, SHA-256 `C9AF9D46802761879DF3C4DC2208374FD0B65AA95D489457DF05DBF11908478B`, `sdk.android.key` = `43484a416940846ce57e545a89af25c63198713781f6ff2c48aec71455ff3a05 target=android`.
   - `subsdk0.patched.bin` (`CD81A819...`), `pack.tsv`, `game_profile.tsv`, and `shaders/v-ae007b6c56ae/dmsh_vk.lib` (`E0324864...`) preserved untouched; `Swap2-Native/` git status clean.
+
+## 12. Boot17 `main` NSO Rebuild (Updated Cut #5B: `0x04bb34b4` — BOTH Offline Popups Eliminated)
+- **Command**: `tools/apk-0.2.7-tools/scripts/pack_android.py --in-process --code-only --out work/pack/android-pack "<nup>"` (`DM_GAMES_DIR=\playground\swap2-hotwheels\work\profile`, `DM_REWRITE_J=1`, `EXIT 0`; `main` 413.0s, `sdk` 9.4s, `subsdk0` reused).
+- **Rewrite Verification (`0` `[RED]` across all logs)**:
+  - `patches.py` SHA-256: `D971F1A4B7D5978A3D5EF4BD0B590EA11CF9D8ED00A03376926EB170738C3B2A` (`0x0531f240` reverted; Cut #5A `0x04bcf274` kept; Cut #5B updated to `0x04bb34b4` 64 B inline `CANCEL` path).
+  - `main.patched.bin`: `171,056,916` B, SHA-256 **`0768DF4F3EE77180A0408C714E564E658E799CFB2F7F1F9C0F4636C9A9FAE03A`**, `cuts 23, obs 2, gates 203, PATCH_OFF -0x5c0000`.
+  - Capstone verified `0x04bcf274` (`mov w8, #0`), `0x04bb34b4..0x04bb34f4` (16 insns inline `CANCEL` ending in `b #0x4bb3710`), and `0x0531f240` reverted (`pacibsp; sub sp, sp, #0x140`).
+  - `sdk.patched.bin` (`C9AF9D46...`) and `shaders/v-ae007b6c56ae/dmsh_vk.lib` (`E0324864...`) unchanged.
+- **Live S23 Verification (`boot17`, `work/device/boot17_{title2,t5,t15,t30,t45}.png`, `boot17.log`)**: **PASS** — pressing `A` **once** on `PRESS ANY BUTTON` skipped **BOTH** offline network popups completely and went straight to `SETTINGS / INTERFACE` (`+ Continue`) at `30.1 FPS`, `33.2 ms`, `RAM 1,706 MB`, `SoC 39.1°C`, `save size 674.2 KB` intact, `0` crashes.
