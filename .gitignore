@@ -75,6 +75,10 @@ work/bindless/target_draws*.txt
 work/bindless/two_bugs_dump.txt
 work/bindless/*_out.txt
 
+# Native-port route survey outputs & extracted asset census (copyrighted game data)
+work/survey/route_survey_out/
+work/route-native/
+
 # OS clutter
 .DS_Store
 Thumbs.db

@@ -126,3 +126,13 @@
   - `work/pack/android-pack/shaders/v-ae007b6c56ae/dmsh_vk.lib`: **`684,767,260` B**, SHA-256 `E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637` (prev `boot13` `CFAA262D...`), header `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `42,914` entries, `55,735` modules.
   - All `boot9`/`boot13` bindings preserved unchanged (`21,598` VS + `1,234` FS `IMG_UBO+UNIFORM_TEXEL_BUFFER`; `0` VS/FS + `5,563` CS `BF_FETCH1D`).
   - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**. `Swap2-Native/` git status clean.
+
+
+## 11. Boot16 `main` NSO Rebuild (Cut #5: Offline Startup Popup Elimination)
+- **Command**: `tools/apk-0.2.7-tools/scripts/pack_android.py --in-process --code-only --out work/pack/android-pack "<nup>"` (`DM_GAMES_DIR=\playground\swap2-hotwheels\work\profile`, `DM_REWRITE_J=1`, `EXIT 0`; `main` 426.9s, `sdk` 9.5s, `subsdk0` reused).
+- **Rewrite Verification (`0` `[RED]` across all logs)**:
+  - `main` (`e23ebab4466a4e0105140f2196f75e67`): `cuts 23, obs 2, gates 203, PATCH_OFF -0x5c0000`, `ue_cvar` (`rhi.SyncInterval`, `r.Streaming.PoolSize`), `ue_malloc` (`0xac100`, `0x13570`, slot 26), engine region (`0x13550`).
+  - `main.patched.bin`: `171,056,916` B, SHA-256 `C3F12F4427064FCE7C54153DED8A095D94F30B361335A841873C4239A8117D96`, `main.android.key` = `54596bde5ef2c8b2b3668e5d630160e459f27bb31da80f74969626cd9eea0a6e target=android`.
+  - Binary Capstone verification in `main.patched.bin`: **22/22** custom `CUTS` match bit-for-bit, including Cut #5 (`0x04bcf274`: `mov w8, #0`; `0x0531f240`: `ldur x1, [x0, #0x64]; mov w2, wzr; mov w3, wzr; b #0x405c86c`), Cuts #1–#4, and `0x13570` (`OBS_UE_MALLOC`) intact.
+  - `sdk.patched.bin`: `17,596,276` B, SHA-256 `C9AF9D46802761879DF3C4DC2208374FD0B65AA95D489457DF05DBF11908478B`, `sdk.android.key` = `43484a416940846ce57e545a89af25c63198713781f6ff2c48aec71455ff3a05 target=android`.
+  - `subsdk0.patched.bin` (`CD81A819...`), `pack.tsv`, `game_profile.tsv`, and `shaders/v-ae007b6c56ae/dmsh_vk.lib` (`E0324864...`) preserved untouched; `Swap2-Native/` git status clean.
