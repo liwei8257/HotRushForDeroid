@@ -1,0 +1,50 @@
+--- a/dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Translation/Optimizations/BindlessElimination.cs
++++ b/dm/third_party/ryujinx/src/Ryujinx.Graphics.Shader/Translation/Optimizations/BindlessElimination.cs
+@@ -121,7 +121,10 @@
+                     {
+                         foreach (Operand sampler in PhiLeaves(orOp.GetSource(1)))
+                         {
+-                            (Operand t, Operand sm) = IsSamplerWord(texture) && !IsSamplerWord(sampler) ? (sampler, texture) : (texture, sampler);   // either order, as TryConvertBindless
++                            bool swapUbo = texture.Type == OperandType.ConstantBuffer && sampler.Type == OperandType.ConstantBuffer &&
++                                texture.GetCbufSlot() >= NvnFirstUniformSlot && texture.GetCbufSlot() == sampler.GetCbufSlot() &&
++                                texture.GetCbufOffset() > sampler.GetCbufOffset();
++                            (Operand t, Operand sm) = (IsSamplerWord(texture) && !IsSamplerWord(sampler)) || swapUbo ? (sampler, texture) : (texture, sampler);   // either order, as TryConvertBindless
+ 
+                             if (IsHandleTextureWord(t) && (IsSameBankWord(sm, t) || (sm.Type == OperandType.Constant && (sm.Value & 0xfffff) == 0)))
+                             {
+@@ -517,6 +520,7 @@
+                 }
+ 
+                 TextureHandleType handleType = TextureHandleType.SeparateSamplerHandle;
++                bool isMasked = false;
+ 
+                 // Try to match the following patterns:
+                 // Masked pattern:
+@@ -551,6 +555,8 @@
+                         {
+                             return false;
+                         }
++
++                        isMasked = true;
+                     }
+                     else if (src0AsgOp.Inst == Instruction.ShiftLeft)
+                     {
+@@ -599,6 +605,18 @@
+                 }
+                 else if (src1.Type == OperandType.ConstantBuffer)
+                 {
++                    // Ampere LOP3.LUT takes only one cbuf immediate, so when the compiler hoists a shared sampler
++                    // into a GPR (src0) and ORs it with a texture cbuf operand (src1), src0 and src1 arrive swapped.
++                    // In UE5 Switch 2 game UBOs (c[3..16]), texture handles always precede sampler handles (off < soff).
++                    if (!isMasked &&
++                        handleType == TextureHandleType.SeparateSamplerHandle &&
++                        src0.GetCbufSlot() >= NvnFirstUniformSlot &&
++                        src0.GetCbufSlot() == src1.GetCbufSlot() &&
++                        src0.GetCbufOffset() > src1.GetCbufOffset())
++                    {
++                        (src0, src1) = (src1, src0);
++                    }
++
+                     SetHandle(
+                         resourceManager,
+                         gpuAccessor,

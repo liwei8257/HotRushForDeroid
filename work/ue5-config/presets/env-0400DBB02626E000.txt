@@ -25,16 +25,16 @@ DM_OPMODE=0
 DM_WINDOW_SIZE=1280x720
 DM_FPS_TARGET=30
 
-# Critical lossless OOM guards for 8 GB unified RAM (verified in 0.2.7-beta libnxhost.so; #69):
+# Critical lossless OOM guards for 8 GB unified RAM (verified in 0.2.7-beta libnxhost.so; #69/#90):
 #   - Partial pool placement (<=12 GiB gated; supported by Turnip vka_fd_alias)
 #   - Lower file-back threshold from 64 MiB -> 16 MiB so texture pools spill cleanly
 #   - Lossless RDG image supersede + earlier block compaction (48 MiB vs 128 MiB)
-#   - Realistic 3,600 MiB budget for 7,074 MiB S23 (default 70% = 4,952 MiB never fired)
+#   - Stage-2 3,000 MiB budget for 7,074 MiB S23 (earlier CPU-backed texture prune during surge)
 #   - Faster idle SPIR-V module release during open-world load burst
 DM_VK_LOW_RAM_PART_MB=16
 DM_VK_PLACE_GRANULE_MB=4
 DM_VK_RAM_SAVER=1
-DM_VK_RAM_BUDGET_MB=3600
+DM_VK_RAM_BUDGET_MB=3000
 DM_MEM_FILEBACK=1
 DM_MEM_FILEBACK_KINDS=shader,texture
 DM_MEM_FILEBACK_MB=16
@@ -44,6 +44,15 @@ DM_VK_MOD_IDLE_S=15
 DM_VK_PSO_SLOTS=1
 # Zero-cost diagnostic: logs exact dedicated image dims/formats if further tuning is needed
 DM_VK_IMGSTAT=1
+
+# Verified Y900 Vulkan replay & compatibility breakthroughs (#86/#90):
+#   - DM_VK_DEPTH_FEEDBACK_SPLIT=0: 41.7x fewer pass splits, 8x faster replay CPU, -20C SoC
+#   - DM_VK_OQ_DEPTH_ONLY=1 / DM_VK_OQ_PRECISE=0: faster occlusion queries
+#   - DM_VK_TBUF_IMG_ANY=1: clears all TEXTURE_BUFFER unbound errors
+DM_VK_DEPTH_FEEDBACK_SPLIT=0
+DM_VK_OQ_DEPTH_ONLY=1
+DM_VK_OQ_PRECISE=0
+DM_VK_TBUF_IMG_ANY=1
 
 # Present-stage FSR 1 upscale from 720p swapchain to phone screen:
 DM_VK_PRESENT_FILTER=fsr1
@@ -57,17 +66,12 @@ DM_VK_FSR_SHARP=0.25
 # ----------------------------------------------------------------------------
 # TELEMETRY — Low / Zero-Overhead FPS, CPU & GPU Monitoring
 # ----------------------------------------------------------------------------
-# Tier 1 (default below — interactive tuning, ~0% game GPU overhead):
-#   - DM_OVERLAY=1 draws Android TextViews (no game Vulkan passes; enable "1% Low"
-#     in Settings -> Overlay items). Also logs "[vk] fps:" every 15 s to logcat.
-#   - DM_VK_STATS=1 logs CPU recording ms/frame + draw/pass counts every 300 frames (~0% cost).
-#   - Submission GPU busy/span timestamps are always-on async (2 queries/part, no GPU stall).
-#   - DM_VK_MEM_CENSUS_S=10 tracks RSS/PSS/MemAvailable every 10 s (essential on 8 GB RAM).
+# Stage-2 low-overhead telemetry (#90): keep on-screen FPS overlay + 10s memory census
+# for Stage-2 RAM verification while silencing verbose per-300f stats & longframe logs.
 DM_OVERLAY=1
-DM_VK_STATS=1
+DM_VK_STATS=0
 DM_VK_MEM_CENSUS_S=10
-DM_LONGFRAME=1
-# Set DM_LONGFRAME_THREADS=0 to stop 250 ms background /proc/self/task polling during A/B tests:
+DM_LONGFRAME=0
 DM_LONGFRAME_THREADS=0
 
 # Tier 2 (absolute zero UI-compositor overhead for headless ADB A/B benchmarking):

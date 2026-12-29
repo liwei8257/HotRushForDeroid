@@ -43,3 +43,53 @@
 - **`0.2.7-beta` Header Stamp & Validation**:
   - Restamped header fields per `ShaderLibs.copyStamped` (`chain="6ea0b915c664"`, `vk_chain="ae007b6c56ae"`, verified `abi="7e14cf450ab9"`) into `android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib` so `PackFind.shaderTier()` marks the external profile's pack `READY` automatically.
   - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (exit 0)**.
+
+## 4. `ALdg` + Upstream `BindlessElimination (4a0551e4)` + `Workgroup ArrayStride` Full Rebuild (2026-12-29)
+- Rebuilt `tools\dmsh_xlate_fixed\dmsh_xlate.dll` (`0` warnings, `0` errors) from `tools\ryujinx_fixed\` (copied from `Swap2-Native` HEAD `173910c`, which already includes upstream `BindlessElimination.cs` `4a0551e4` + `Workgroup ArrayStride` fixes) + `tools\patches\ryujinx-aldg-pred-ra-clobber.patch`.
+- Full clean rebuild of all **42,919** shaders (`Fresh results count: 0`, 403.1 s via 8-worker `tools\build_shaders_parallel.py`):
+  - **42,914 / 42,919 OK (99.988%)**: `vs 13,897/13,897`, `ps 23,745/23,745`, `gs 2/2`, `cs 5,270/5,275` (`5` unsupported Ampere `0x394` CS; `0` `spirv-val failed`).
+  - **0** `Failed to find handle source for bindless access` errors across all 42,914 shaders (`1,398` phi bindless handles resolved: `779` 1-way, `323` 2-way, `293` 3-way, `3` 4-way; `084f9881c2db1bc1` has 14 bindings incl. 9 `tex_ubo+samp_ubo` + 1 `img_ubo`).
+  - Stamped `d:\playground\swap2-hotwheels\work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`:
+    - Size: **`622,612,525` bytes** (`2,875.5 MB` raw SPIR-V)
+    - SHA-256: **`44A54C15C51D5558A89D4EEC5D8616EDFD89EFCF2A6B0ECE2D51248256C320AD`**
+    - Header: `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `game=0400DBB02626E000`, `inputs=dfea5181cace`
+  - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**.
+
+## 5. `ryujinx-ubo-tex-samp-order.patch` Incremental Rebuild (3,122 Swapped Shaders, 2026-12-29)
+- Applied `tools\patches\ryujinx-ubo-tex-samp-order.patch` cleanly to `tools\ryujinx_fixed\` (`BindlessElimination.cs`) and rebuilt `tools\dmsh_xlate_fixed\dmsh_xlate.dll` (`0` warnings, `0` errors).
+- Deleted ONLY the `3,122` `.r` files from `work\bindless\swapped_3122_keys.txt` (`3,072` non-VS + `50` VS) and rebuilt via `tools\build_shaders_parallel.py` (`140.4 s`, `EXIT 0`).
+- Verification across all **42,914** shaders in `index.json`:
+  - `Failed to find handle source for bindless access`: **0**
+  - `tex_ubo+samp_ubo` with `off > soff`: **0 shaders / 0 bindings** (down from `3,122` / `12,607`)
+  - Same-offset `tex_ubo`/`samp_ubo` conflicts: **2,465 → 12** (only 12 `ps_game.bin#1735..1864` cross-pair overlaps, all `off < soff`)
+  - All 8 Garage lighting/SSR/SkyLight/Shadow/Translucency/TAAU shaders (`084f9881c2db1bc1`, `4dd87ffbbbd7bc24`, `60ac2962f0c345b0`, `89b3968b29b9d449`, `ed6648ae4724dd03`, `c7aeed38343db76d`, `ef4f13e272fa6417`, `f6b40c2020536b61`) verified `off <= soff`.
+- Stamped `d:\playground\swap2-hotwheels\work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`:
+  - Size: **`622,567,436` bytes**
+  - SHA-256: **`306E5D939083DD6BBF90F9FF6C8509419D4FF06F5D84D6A37C55B48D508FD9AA`**
+  - Header: `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `game=0400DBB02626E000`, `inputs=dfea5181cace`
+  - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**.
+
+
+## 6. Boot9 Graphics Shader ABI Fixes (`DMSH_VK_DIM_UINT` + `DMSH_VK_BF_FETCH1D`)
+- **Applied**: `work/bindless/patch_vk_results.py --apply` over `work/pack/shaders/lib/v-56169c5a249b/results/` (report: `work/pack/boot9_patch_apply_report.json`):
+  - **14,402 shaders updated**: **14,122** `DMSH_VK_BF_FETCH1D` (`flags |= 0x4` on `KIND_TEX_UBO` wrapped 1D fetches across `vs`/`ps`/`cs`), **2,731** graphics `OpTypeImage(u32)` + `DMSH_VK_DIM_UINT` (`dim |= 0x80`, **3,331** retyped SPIR-V variants validated with `spirv-val --target-env vulkan1.3`, `0` fail, `0` retype errors), **2,451** with both.
+  - Stencil `.y`-only readers (`2cc04610ad5f94ea`, `4c460737558ab9d2`, `745511698b295112`) preserved untouched (`flags=0x0, dim=0x1`).
+- **Repacked & Restamped Output**:
+  - `work/pack/android-pack/shaders/v-ae007b6c56ae/dmsh_vk.lib` (`647,115,660` B, SHA-256 `3907C1A18631989C85395B41972B7EDCA3B8AD99DCBCE20CCEDED55702764C1D`, header `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `42,914` entries, `55,735` modules).
+  - Binary binding spot-checks in final stamped `dmsh_vk.lib`:
+    - `016a3350bb52b81a` (`vs`): `b=2,3` `flags=0x4, dim=0x1` (`BF_FETCH1D`).
+    - `4dd87ffbbbd7bc24` (`ps`), `60ac2962f0c345b0` (`ps`): `b=258` `flags=0x0, dim=0x81` (`DIM_UINT | 2D`).
+    - `4088316610fc8b84` (`ps`): `b=260` `flags=0x0, dim=0x81` (`DIM_UINT | 2D`).
+    - `c7aeed38343db76d` (`ps`): `b=261(dim=0x81)`, `b=263(flags=0x4,dim=0x81)`, `b=265(dim=0x82)`, `b=267(dim=0x89)`, `b=268(flags=0x4,dim=0x1)`.
+    - `2cc04610ad5f94ea` (`ps`): `b=257(flags=0x0, dim=0x1)` (unchanged).
+  - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**.
+
+
+## 7. Boot10 `main` NSO Rebuild (`CopySharedMips` CPU Tail-Copy Fix)
+- **Command**: `tools/apk-0.2.7-tools/scripts/pack_android.py --in-process --code-only --out work/pack/android-pack "<nup>"` (`DM_GAMES_DIR=\playground\swap2-hotwheels\work\profile`, `DM_REWRITE_J=1`, `EXIT 0`; `main` 534.0s, `sdk` 11.7s, `subsdk0` reused).
+- **Rewrite Verification (`0` `[RED]` across all logs)**:
+  - `main` (`e23ebab4466a4e0105140f2196f75e67`): `cuts 10, obs 2, gates 203, PATCH_OFF -0x5c0000`, safe `UE_CVAR`s (`rhi.SyncInterval`, `r.Streaming.PoolSize`), `FMallocBinned3` (`0xac100`, `0x13570`, slot 26), engine region (`0x13550`).
+  - `main.patched.bin`: `171,056,916` B, SHA-256 `712D62A1A0E12B8680D742CA43917B1131DFF6714D40D6253E01501DE95B89C1`, `main.android.key` = `748d300b083a1904cca469c6d2fe13a574e09a7c51f0187672a4cc45559f5dfd target=android`.
+  - Binary Capstone verification in `main.patched.bin`: `0x141a980` = `b #0xac200` (exact match), `0xac200..0xac4e0` = all `184/184` instructions (`736` B) bit-for-bit identical to `main.cuts.tsv`.
+  - `sdk.patched.bin`: `17,596,276` B, SHA-256 `C9AF9D46802761879DF3C4DC2208374FD0B65AA95D489457DF05DBF11908478B` (`cuts 2, obs 5, gates 110`).
+  - `pack.tsv` (`shaders\tshaders/v-ae007b6c56ae/dmsh_vk.lib`), `game_profile.tsv`, and `shaders/v-ae007b6c56ae/dmsh_vk.lib` preserved intact. `Swap2-Native/` git status clean.

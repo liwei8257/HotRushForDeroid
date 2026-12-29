@@ -23,6 +23,7 @@
 *.log
 *.nvncap
 *.png
+*.spv
 
 # Python bytecode & virtual environments
 .venv/
@@ -51,11 +52,26 @@ work/pack/shaders/
 work/ue5-config/extracted/
 work/ue5-config/overlays/
 
-# On-device runtime logs and local logcat captures
+# On-device runtime logs, local logcat captures, and investigation dumps
 work/device/app_logs/
+work/device/boot8b_probe_summary.txt
+work/device/texture_table.txt
+work/device/env-boot*.txt
+work/device/env-s23-base.txt
 work/verify/app_logs/
 work/verify/y900_app_logs*/
 work/verify/swap2_logcat.txt
+work/pack/uint_fetch1d_scan.json
+
+# Bindless investigation scratch outputs, vendor source copies, and multi-MB dumps
+work/bindless/out/
+work/bindless/out_fixed/
+work/bindless/*.cs
+work/bindless/*.h
+work/bindless/*.json
+work/bindless/spv_*.txt
+work/bindless/target_draws*.txt
+work/bindless/two_bugs_dump.txt
 
 # OS clutter
 .DS_Store

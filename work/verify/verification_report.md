@@ -172,3 +172,41 @@ Verified per `#67`, `#68`, `#69`, `#70`, `#71`:
   - Confirmed `[/Script/Engine.VirtualTexturePoolConfig]` `SizeInMegabyte=128`, `r.VT.PoolSizeScale=0.25`, `r.Streaming.PoolSize=512`, `LODBias=1` preserved (no harsh texture downgrade), and `[OnlineSubsystemMilestoneEOS] bEnabled=false` + `AdditionalServices=`.
 - **S23 `env-0400DBB02626E000.txt`**: All **22 active keys** verified verbatim in `0.2.7-beta` `libnxhost.so`/`classes.dex` (`DM_VK_LOW_RAM_PART_MB=16`, `DM_VK_PLACE_GRANULE_MB=4`, `DM_VK_RAM_SAVER=1`, `DM_VK_RAM_BUDGET_MB=3600`, `DM_MEM_FILEBACK=1`, `DM_MEM_FILEBACK_KINDS=shader,texture`, `DM_MEM_FILEBACK_MB=16`, `DM_VK_IMG_SUPERSEDE=1`, `DM_VK_IMG_DRAIN_MB=48`, `DM_VK_MOD_IDLE_S=15`, `DM_VK_PSO_SLOTS=1`, `DM_VK_IMGSTAT=1`, plus present & Tier-1 telemetry keys); 0 forbidden or lossy keys.
 - **Y900 & Shared Profile Isolation**: `git diff` confirms `work/profile/0400DBB02626E000/{game.tsv,patches.py}`, `y900-16gb-1080p30.ini`, `Switch2Engine-offline-no-eos.ini`, and `overlays/y900-16gb-1080p30/...` (`26,691`/`144`/`16` B) are 100% untouched. Cleared for **boot6**.
+
+---
+
+## 11. Boot-7 Pre-Launch Verification (Stage-2 S23 RAM + ALdg / Bindless / WG-Stride Shaders — `PASS`)
+
+Verified both parallel tracks (`#92`, `#94`, `#97`, `#98`):
+- **Track 1 — Stage-2 Overlays, Y900 TAAU Revert & S23 Env (`PASS`)**:
+  - `overlays\8gen2-8gb\...\pakchunk0-Switch2_P.{pak,utoc,ucas}` (`27,251`/`144`/`16` B): Pak v12 + UTOC v8 + SHA-1s valid; Levers A+B+C+D (`r.ReflectionCaptureResolution=64`, `SizeInMegabyte=64` + `r.VT.PoolSizeScale=0.125`, `Nanite=128/32`, `Streaming.PoolSize=320`/`PoolSizeForMeshes=128`/`RenderTargetPoolMin=128`), `LODBias=1` & `sg.TextureQuality=1` preserved, EOS disabled.
+  - `overlays\y900-16gb-1080p30\...\pakchunk0-Switch2_P.{pak,utoc,ucas}` (`27,011`/`144`/`16` B): reverted from TSR (`=4`) back to TAAU (`r.AntialiasingMethod=2`, `r.TemporalAA.Upsampling=1`) in both Handheld & Console profiles; full `2500` pool & EOS-off intact.
+  - `presets\env-0400DBB02626E000.txt`: all **26 active keys** verified verbatim in `0.2.7-beta` APK (`DM_VK_DEPTH_FEEDBACK_SPLIT=0`, `DM_VK_OQ_DEPTH_ONLY=1`, `DM_VK_OQ_PRECISE=0`, `DM_VK_TBUF_IMG_ANY=1`, `DM_VK_RAM_BUDGET_MB=3000`, `DM_OVERLAY=1`, `DM_VK_MEM_CENSUS_S=10`, `DM_VK_STATS=0`, `DM_LONGFRAME=0`, `DM_LONGFRAME_THREADS=0`); 0 forbidden/lossy keys.
+- **Track 2 — Bindless Patch & Full `ALdg + Bindless + WG-stride` `dmsh_vk.lib` (`PASS`)**:
+  - `tools\patches\ryujinx-bindless-handle.patch` (`24,459` B, LF): verified `git apply` cleanly transforms `0.2.7-beta` `tools.zip` `BindlessElimination.cs` + `Utils.cs` to HEAD `173910c` (`nxnative 4a0551e4`).
+  - `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`: exact `622,612,525` B, SHA-256 `44A54C15C51D5558A89D4EEC5D8616EDFD89EFCF2A6B0ECE2D51248256C320AD`, header (`chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `game=0400DBB02626E000`, `inputs=dfea5181cace`), `42,914` strictly sorted entries, `55,735` modules (`spirv-val` Vulkan 1.3 PASS), **0** bindless failures across all 42,914 shaders, `084f9881c2db1bc1` present with 14 live bindings (`9` `tex_ubo+samp_ubo` + `1` `img_ubo`).
+  - `Swap2-Native\` untouched. Cleared `@device-ops` to push, wipe `vk_pipelines*`, and launch **boot7**.
+
+---
+
+## 12. Boot-8 Pre-Launch Verification (Ampere `LOP3.LUT` `tex_ubo`/`samp_ubo` Swap Fix — `PASS`)
+
+Verified per `#108`, `#109`, `#110`:
+- **Patch (`tools\patches\ryujinx-ubo-tex-samp-order.patch`, `2,861` B, LF)**: Verified `git apply --check` clean on HEAD `BindlessElimination.cs`; strictly scoped to `!isMasked`, `SeparateSamplerHandle`, `slot >= NvnFirstUniformSlot` (`c[3..16]`), same bank, `off > soff`.
+- **Rebuilt `dmsh_vk.lib` (`work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`)**:
+  - Size: **`622,567,436` B**, SHA-256 **`306E5D939083DD6BBF90F9FF6C8509419D4FF06F5D84D6A37C55B48D508FD9AA`**.
+  - Header: `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `game=0400DBB02626E000`, `inputs=dfea5181cace`; **`42,914`** strictly sorted entries, **`55,735`** modules (`vk_android_build.py --check` / `spirv-val` Vulkan 1.3 PASS).
+  - Independent `index.json` audit across all 42,914 shaders: **0** bindless failures, **0** `tex_ubo+samp_ubo` bindings with `off > soff` (down from `3,122` shaders / `12,607` bindings), and all 8 Garage lighting/SSR/SkyLight/Shadow/Translucency/TAAU shaders verified `off <= soff`.
+  - `Swap2-Native\` untouched. Cleared `@device-ops` to push, wipe `vk_pipelines*`, and run **boot8**.
+
+---
+
+## 13. Boot-9 Pre-Launch Verification (Graphics `DMSH_VK_DIM_UINT` + `TEX_UBO` `DMSH_VK_BF_FETCH1D` — `PASS`)
+
+Verified per `#119`, `#121`, `#125`, `#126`:
+- **Patched `dmsh_vk.lib` (`work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`)**:
+  - Size: **`647,115,660` B**, SHA-256 **`3907C1A18631989C85395B41972B7EDCA3B8AD99DCBCE20CCEDED55702764C1D`**.
+  - Header: `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `game=0400DBB02626E000`, `inputs=dfea5181cace`; **`42,914`** strictly sorted entries, **`55,735`** modules (`vk_android_build.py --check` / `spirv-val --target-env vulkan1.3` PASS).
+  - Independent `index.json` audit across all 42,914 shaders: **0** bindless failures, **0** `off > soff` swapped bindings (zero regressions), **`28,395`** `BF_FETCH1D` bindings (`14,122` shaders) and **`5,220`** `DIM_UINT` bindings (`2,731` graphics shaders / `3,331` retyped variants).
+  - Spot-checked all 6 live Garage shaders: `016a3350bb52b81a` (`b=2,3` `BF_FETCH1D`), `4dd87ffbbbd7bc24` & `60ac2962f0c345b0` (`b=258` `DIM_UINT`), `4088316610fc8b84` (`b=260` `DIM_UINT`), `c7aeed38343db76d` (`b=261,263,265,267,268`), and stencil reader `2cc04610ad5f94ea` (`b=257` untouched).
+  - `Swap2-Native\` untouched. Cleared `@device-ops` to push, wipe `vk_pipelines*`, and launch **boot9**.

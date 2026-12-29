@@ -1,0 +1,10 @@
+{
+  "apply": true,
+  "changed_shaders": 14402,
+  "f1d": 14122,
+  "uint_gfx": 2731,
+  "both": 2451,
+  "spirv_val_pass": 3331,
+  "spirv_val_fail": [],
+  "retype_err": []
+}
