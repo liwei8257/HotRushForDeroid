@@ -96,6 +96,10 @@
    DM_VK_TBUF_IMG_ANY=1
    ```
    - **切勿**改为 `DM_MEM_FILEBACK=0`、`DM_VK_PLACE_SHADER_POOLS=1` 或 `DM_VK_ALIAS=placed`（`Run10` 已证实这会在进大世界加载时多占 ~2 GiB / 20k+ mmaps，直接触发 Android 低内存强杀）。
+3. **新增可选 1080p60 档位与 `boot18a` 已验证无损回放开关（2026-12-29）**：
+   - 在保留 `y900-16gb-1080p30` 基线完全不动的前提下，新增 **`y900-16gb-1080p60`** overlay（[`y900-16gb-1080p60.ini`](work/ue5-config/presets/y900-16gb-1080p60.ini) + [`Switch2Engine-y900-60fps-no-eos.ini`](work/ue5-config/presets/Switch2Engine-y900-60fps-no-eos.ini)，干净 Switch 2 Handheld 原生 scalability、`r.TargetFPS=60`、`rhi.syncinterval=1`、`66.67%` 基准、DynamicRes `50–85%`）。
+   - `boot18a` 已在 S23 实测确认：**无需 `main` 补丁即可解锁 60 FPS**、`ignitionphysics` 车辆物理正常（`222 KM/H`）、**`save0:` 事务存档已开启且正常提交**（`13` 次 `save commit`，`680 KB`）。
+   - Y900 实测时建议加入已验证无损的回放优化开关：`DM_VK_PUSH_DELTA=1`（描述符写入降至 `25–27%`）、`DM_VK_OQ_REUSE=2`（每帧复用 `23–33.5` 次查询，`0` 错误）、以及按 Y900 `policy*/related_cpus` 设定的大核 `DM_VK_AFF_REPLAY=<mask>`（注：S23 上 `192` 为 CPUs 6–7；Y900 请实查后设置；`DM_VK_UB_DEFER=1` 对 UE5 无效无害）。
 
 ---
 
