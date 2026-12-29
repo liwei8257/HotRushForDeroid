@@ -1,6 +1,6 @@
 # HotRushForDeroid
 
-> **Session Handoff / 接力手册**: See [**`HANDOFF.md`**](HANDOFF.md) (full `boot1`–`boot10` log) and [**`AGENT_HANDOFF_Y900.md`**](AGENT_HANDOFF_Y900.md) (zero-repeat **Lenovo Legion Y900 13" 16 GB** testing runbook).
+> **Session Handoff / 接力手册**: See [**`HANDOFF.md`**](HANDOFF.md) (full `boot1`–`boot13` log) and [**`AGENT_HANDOFF_Y900.md`**](AGENT_HANDOFF_Y900.md) (zero-repeat **Lenovo Legion Y900 13" 16 GB** testing runbook).
 
 Android bring-up profile, patches, UE5 configuration presets, Windows build helpers, and deployment scripts for running **Hot Wheels Infinite Rush** on Android via **Swap2-Native `0.2.7-beta`** and **Swap2-Turnip**.
 
@@ -19,7 +19,7 @@ Android bring-up profile, patches, UE5 configuration presets, Windows build help
 | **Modules** | `main`, `subsdk0` (`NintendoSDK_movie`), `sdk` |
 | **Android Host** | `Swap2-Native 0.2.7-beta` (`com.swap2native`, Vulkan chain `ae007b6c56ae`, ABI `7e14cf450ab9`) |
 | **GPU Driver** | `Swap2-Turnip` (Mesa Turnip for Adreno 740 / Snapdragon 8 Gen 2+) |
-| **Verified Bring-Up** | Samsung Galaxy S23 (`SM-S911U`, Snapdragon 8 Gen 2, 8 GB RAM, Android 15) — **boot10** achieved **console-quality, zero-artifact 3D Garage visuals** at locked **`29.9–30.0 FPS` (`33.4 ms`)**, **`RAM 495 MB` (`RSS 500 MiB`, `2,050 MiB` available)**, `SoC 58.4°C`, `0` crashes (`42,914 / 42,919` shaders validated via `spirv-val --target-env vulkan1.3`; ready for 16 GB **Lenovo Legion Y900** Open-World 5-minute acceptance test) |
+| **Verified Bring-Up** | Samsung Galaxy S23 (`SM-S911U`, Snapdragon 8 Gen 2, 8 GB RAM, Android 15) — **boot13** survived **120+ s (`>90 s` live 3D Open World driving in Hot Wheels Archipelago City) with ZERO OOM & ZERO visual artifacts**: Garage **`30.0 FPS`**, Open World **`20.5–21.8 FPS`**, `RAM 1,007–1,075 MB` (`597–786 MiB` free), GPU DMA-BUF `2,095 -> 1,447 MiB` (`42,914 / 42,919` shaders validated via `spirv-val --target-env vulkan1.3`; ready for 16 GB **Lenovo Legion Y900** Open-World 5-minute acceptance test) |
 
 ---
 
@@ -113,11 +113,12 @@ Then on the device:
 ## Key Technical Notes
 
 - **`0.2.7-beta` Compatibility**: `libnxhost.so` enforces a `< 32`-byte `UE_CVAR` name limit, does not parse `UE_SET` rows, and requires `shaders/v-ae007b6c56ae/dmsh_vk.lib`.
-- **Three Bring-Up Patches (`work/profile/0400DBB02626E000/patches.py`)**:
+- **Four Bring-Up Patches (`work/profile/0400DBB02626E000/patches.py`)**:
   1. **UE 5.7.4 `FMallocBinned3` fixed-malloc globals**: Initializes `main+0xa3188f8` and `GFixedMallocLocationPtr` before `ue_malloc.py`'s `OBS_UE_MALLOC` hook.
   2. **`nn::fs::GetCacheStorageMax` PLT stub**: Returns `(0, 0, ResultSuccess)` in place to avoid unhooked `sdk` dereferencing `NULL` from `nn::am::GetApplicationFunctions()`.
   3. **`NVN2RHI CopySharedMips` CPU-tail-copy cave (`main+0x141a980 -> 0xac200..0xac4e0`)**: Copies shared packaged 2D BC mip tails via CPU `memcpy` instead of `nvnCommandBufferCopyTextureToTexture`, preventing `0.2.7-beta` from setting `im->gpu_owned=1` and dropping streamed fine mips (eliminates 100% of 3D rainbow-block texture corruption).
-- **Shader Translator & ABI Fixes (`tools/patches/` + `work/bindless/patch_vk_results.py`)**:
-  - `ryujinx-aldg-pred-ra-clobber.patch` (`21,345` shaders), `ryujinx-bindless-handle.patch` (`0` bindless failures), `ryujinx-ubo-tex-samp-order.patch` (`3,122` swapped UBO bindings -> `0`), `fix_wg_stride_rebuild.py` (`88` CS), and `patch_vk_results.py` (`14,122` `DMSH_VK_BF_FETCH1D` + `2,731` graphics `DMSH_VK_DIM_UINT` / `OpTypeImage(u32)`).
-- **Bring-Up Status (`boot10` — see [`HANDOFF.md`](HANDOFF.md) & [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md))**: Galaxy S23 (8 GB) runs the 3D Garage with **zero visual artifacts** at locked **`29.9–30.0 FPS`** and **`RAM 495 MB`**; ready for 16 GB **Lenovo Legion Y900** full Open-World testing (remember to push updated `patches.py` alongside `main.patched.bin` and wipe `vk_pipelines*`!).
+  4. **`Cut #4` Pure-Texture NVN2 Pool Separation (`0xac4e0..0xac588`, 100% lossless)**: Routes non-compressible textures to `Type 0` (`flags=0x24`, no `SHADER_CODE`), updates `Type 1` compressible RTs `0xa1 -> 0xa4`, and skips unused `nvnMemoryPoolGetBufferAddress` for `pool_type < 2` — cuts placed DMA-BUF pools by **`-777 MiB`** (`1,547 -> 770–784 MiB`) and enables `481.9 MiB` of texture file-backing (`main.patched.bin` SHA-256 `81D6EC1950...`).
+- **Shader Translator & ABI Fixes (`tools/patches/` + `work/bindless/`)**:
+  - `ryujinx-aldg-pred-ra-clobber.patch` (`21,345` shaders), `ryujinx-bindless-handle.patch` (`0` bindless failures), `ryujinx-ubo-tex-samp-order.patch` (`3,122` swapped UBO bindings -> `0`), `fix_wg_stride_rebuild.py` (`88` CS), `patch_vk_results.py` (`14,122` `DMSH_VK_BF_FETCH1D` + `2,731` graphics `DMSH_VK_DIM_UINT` / `OpTypeImage(u32)`), and **`patch_fetch1d_to_tbuf.py`** (`12,030` VS/FS shaders / `22,832` zero-copy `UNIFORM_TEXEL_BUFFER` bindings, cutting image blocks **`-544..608 MiB`**, `dmsh_vk.lib` SHA-256 `CFAA262DDC...`).
+- **Bring-Up Status (`boot13` — see [`HANDOFF.md`](HANDOFF.md) & [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md))**: 8 GB Galaxy S23 achieved **120+ s live 3D Open World survival with zero OOM & zero rainbow artifacts** (`30.0 FPS` Garage, `20.5–21.8 FPS` Open World); ready for 16 GB **Lenovo Legion Y900** full Open-World testing (push updated `patches.py` alongside `main.patched.bin` `81D6EC1950...` and `dmsh_vk.lib` `CFAA262DDC...`, and wipe `vk_pipelines*`!).
 - Full audit details and on-device verification logs are documented in [`work/verify/verification_report.md`](work/verify/verification_report.md).

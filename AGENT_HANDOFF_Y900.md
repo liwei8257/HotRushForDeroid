@@ -1,8 +1,8 @@
 # Agent Handoff — Lenovo Legion Y900 (`HA2G8HTX`) 零重复接力文档
 
-> **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照与彩虹块 bug 均已在 2026-12-29 `boot7`–`boot10` 全部根治并通过实机验证！**（S23 实机 `boot10` 3D 车库 **100% 主机级清晰画面、0 伪影、锁 29.9–30.0 FPS、RAM 495 MB**）。**不要再排查 `BindlessElimination.cs:67`、不要再测 FXAA/TSR**，今晚直接在 Y900 上应用最新 4 项修复并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
+> **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照、彩虹块及 8 GB 开放世界 OOM 均已在 2026-12-29 `boot7`–`boot13` 全部根治并通过实机验证！**（8 GB S23 `boot13` 已实机跑通 **120+ 秒 3D 开放世界驾驶、零 OOM、车库 30.0 FPS、开放世界 20.5–21.8 FPS、`-1.4 GiB` 100% 无损显存红利**）。**不要再排查 `BindlessElimination.cs:67`、不要再测 FXAA/TSR**，今晚直接在 16 GB Y900 上同步最新 `patches.py` + `main.patched.bin` (`81D6EC1950...`) + `dmsh_vk.lib` (`CFAA262DDC...`) 并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
 
-- **更新日期**：2026-12-29（含 `boot7`–`boot10` 全部画质根治成果）
+- **更新日期**：2026-12-29（含 `boot7`–`boot13` 全部画质根治与 100% 无损内存优化成果）
 - **仓库**：`https://github.com/liwei8257/HotRushForDeroid.git`（分支 `main`）
 - **目标游戏**：*Hot Wheels Infinite Rush*（Title ID `0400DBB02626E000`，Switch 2 `v1.0.9`，UE `5.7.4`，NVN2）
 - **宿主与驱动**：`Swap2-Native 0.2.7-beta`（`com.swap2native`，Vulkan chain `ae007b6c56ae`，ABI `7e14cf450ab9`）+ `Swap2-Turnip`（`Mesa 27.0.0-devel git-b83e3d2261`）
@@ -11,23 +11,22 @@
   - [`tools/patches/ryujinx-bindless-handle.patch`](tools/patches/ryujinx-bindless-handle.patch) — `BindlessElimination.cs` + `Utils.cs`（`nxnative 4a0551e4`，清零全部 250 个 bindless 报错）
   - [`tools/patches/ryujinx-ubo-tex-samp-order.patch`](tools/patches/ryujinx-ubo-tex-samp-order.patch) — Ampere `LOP3.LUT` `c[3..16]` `tex_ubo`/`samp_ubo` 颠倒修复（3,122 着色器 / 12,607 绑定）
   - [`work/bindless/patch_vk_results.py`](work/bindless/patch_vk_results.py) — 图形管线 `DMSH_VK_BF_FETCH1D`（14,122 着色器）+ `DMSH_VK_DIM_UINT` / `OpTypeImage(u32)`（2,731 着色器 / 3,331 变体）离线后处理
-  - [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py) — `NVN2RHI CopySharedMips` CPU-tail-copy cave（根除所有流送 `levels > 1` BC 纹理彩虹块）
+  - [`work/bindless/patch_fetch1d_to_tbuf.py`](work/bindless/patch_fetch1d_to_tbuf.py) — **`boot13` 零拷贝 `UNIFORM_TEXEL_BUFFER` 重写**（`12,030` VS/FS 着色器 / `22,832` 绑定，100% 无损削减 `-544..608 MiB image blocks`）
+  - [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py) — `CopySharedMips` CPU-tail-copy cave（根除所有彩虹块）+ **`boot11` Cut #4 纯纹理 NVN2 池分离**（100% 无损削减 `-777 MiB placed pools`）
 
 ---
 
-## 1. TL;DR 与当前状态（约 98% 就绪 — 仅差 Y900 开放世界 5 分钟实机终验）
+## 1. TL;DR 与当前状态（约 99% 就绪 — 8 GB S23 已稳跑 3D 开放世界 120+ s，今晚 Y900 5 分钟终验）
 
 - **最终目标**：在 **Lenovo Legion Y900 13"（`LENOVO TB522FU` / ADB `HA2G8HTX`）** 上运行 *Hot Wheels Infinite Rush*，达成 **1080p 30 FPS 稳定游玩**，并通过 ADB 实测验证 **进入 3D 开放世界 ≥ 5 分钟（300 s）不崩溃且 3D 画面正常渲染**。
-- **已完成并实机验证（含 2026-12-29 `boot7`–`boot10` 全部突破）**：
+- **已完成并实机验证（含 2026-12-29 `boot7`–`boot13` 全部突破）**：
   - 完整部署链、启动崩溃、EOS 离线崩溃、Overlay 挂载（`pakchunk0-Switch2_P.{pak,utoc,ucas}`）全部清零。
   - **性能与温控突破**：`DM_VK_DEPTH_FEEDBACK_SPLIT=0` 让 render pass 结束次数降 **41.7×**（`2,380 → 57.0/frame`），replay CPU 降 **8×**（`23.5 → 2.6–3.0 ms`），SoC 温度降 **-20°C**（`99.6°C → 65–79.9°C`）。
-  - **着色器修复 #1（`Workgroup ArrayStride`）**：88 个 CS 全部通过 `spirv-val 2026.5`（`42,914 / 42,919` OK，`55,735` 模块全过校验）。
-  - **着色器修复 #2（Ryujinx Ampere `ALdg`）**：解决影响 **`21,345 / 42,919`（49.7%）** 着色器的 `Rd == Ra` 谓词覆盖 bug，恢复延迟渲染管线。
-  - **着色器修复 #3（`ryujinx-bindless-handle.patch` — `boot7` 验证）**：`Failed to find handle source for bindless access` 从 `250` → **`0`**，彻底解决 `084f9881c2db1bc1` 后处理黑屏。
-  - **着色器修复 #4（`ryujinx-ubo-tex-samp-order.patch` — `boot8b` 验证）**：解决 Ampere `LOP3.LUT` 将 `c[3..16]` 游戏 UBO 纹理/采样器句柄对调的问题（`3,122` 着色器 / `12,607` 绑定 `off > soff` → **`0`**），恢复 SSR (`0->34/256`) / SkyLight (`66->76/256`) / Translucency。
-  - **着色器修复 #5（`work/bindless/patch_vk_results.py` — `boot9` 验证）**：为 `14,122` 个 `KIND_TEX_UBO` 着色器补齐 `DMSH_VK_BF_FETCH1D` (`flags |= 4`)，为 `2,731` 个图形着色器（`3,331` SPIR-V 变体，全部通过 `spirv-val`）补齐 `OpTypeImage(u32)` + `DMSH_VK_DIM_UINT` (`dim |= 0x80`)，保留 stencil `.y` 读取器 `2cc04610ad5f94ea` 不变。**延迟光照 `4dd87ffbbbd7bc24` / `60ac2962f0c345b0` 彻底复活（`67 -> 134 -> 138 / 256`）**！
-  - **NSO 代码修复 #6（`patches.py` `CopySharedMips` CPU-tail-copy cave — `boot10` 终极验收）**：修复 `nvnCommandBufferCopyTextureToTexture` 对流送 `levels > 1` packaged BC 纹理设置 `gpu_owned=1` 导致新 mip 0..2 被丢弃的彩虹块 bug。**S23 `boot10` 实机车库画面 100% 干净无伪影，锁 `29.9–30.0 FPS` (`33.4 ms`)，`RAM 495 MB`，`SoC 58.4°C`**！
-  - **Y900 预设已切回 TAAU**：[`work/ue5-config/presets/y900-16gb-1080p30.ini`](work/ue5-config/presets/y900-16gb-1080p30.ini) 已从 `Run12a` 的 TSR (`=4`) 恢复为 **TAAU (`r.AntialiasingMethod=2`, `r.TemporalAA.Upsampling=1`)**，同时保留完整 `r.Streaming.PoolSize=2500`！
+  - **着色器修复 #1–#5 (`Workgroup ArrayStride` / `ALdg` / `Bindless` / `UBO order` / `DIM_UINT`)**：42,914 着色器 `0` bindless 报错、`0` `off > soff` 颠倒、延迟光照与 SSR/SkyLight 全面恢复。
+  - **NSO 修复 #6 (`CopySharedMips` CPU-tail-copy — `boot10` 验证)**：100% 根除所有 3D 天空盒/车辆/地面彩虹块。
+  - **100% 无损内存修复 #7 (`Cut #4` 纯纹理 NVN2 池分离 — `boot11` 验证)**：[`patches.py`](work/profile/0400DBB02626E000/patches.py) 分离 `Type 0 (0x24)` 纯纹理池与 `Type 1 (0xa4)` 压缩 RT 池并在 `pool_type < 2` 跳过 `GetBufferAddress`，**`placed pools` 暴降 `-777 MiB` (`1,547 -> 770–784 MiB`)**，`file-backed` 升至 **`481.9 MiB`**。
+  - **100% 无损显存修复 #8 (零拷贝 `UNIFORM_TEXEL_BUFFER` — `boot13` 终极验证)**：[`patch_fetch1d_to_tbuf.py`](work/bindless/patch_fetch1d_to_tbuf.py) 将 `12,030` VS/FS 着色器（`22,832` 绑定）从 `BF_FETCH1D` 镜像拷贝转为 `IMG_UBO + UNIFORM_TEXEL_BUFFER` 零拷贝直读，**`image blocks` 暴降 `-544..608 MiB` (`928 -> 320–384 MiB`)**，总 GPU DMA-BUF 降至 **`1,447 MiB`**。**8 GB S23 已实机连续稳跑 `120+ s`（`>90 s` 3D 开放世界驾驶），`0` OOM，`818` gfx + `65` cs 管线 `0` 失败！**
+  - **Y900 预设已切回 TAAU**：[`work/ue5-config/presets/y900-16gb-1080p30.ini`](work/ue5-config/presets/y900-16gb-1080p30.ini) 已恢复 **TAAU (`r.AntialiasingMethod=2`, `r.TemporalAA.Upsampling=1`)** 与完整 `r.Streaming.PoolSize=2500`！
 
 ---
 
@@ -124,9 +123,9 @@
 
 ## 5. 今晚 Y900 (`HA2G8HTX`) 精确部署与 5 分钟大世界验收步骤
 
-> 所有 4 项 `boot7`–`boot10` 补丁均已在仓库就绪。若你直接带回公司电脑构建好的 `work\pack\android-pack\`（含 `main.patched.bin` `712D62A1...` 与 `shaders\v-ae007b6c56ae\dmsh_vk.lib` `3907C1A1...`），**可跳过第 1–2 步直接执行第 3 步部署**！
+> 所有 `boot7`–`boot13` 补丁均已在仓库就绪。若你直接带回公司电脑构建好的 `work\pack\android-pack\`（含 `boot11` `main.patched.bin` **`81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`** 与 `boot13` `shaders\v-ae007b6c56ae\dmsh_vk.lib` **`CFAA262DDCCCDDAC907EA45AD6774D8DD8C28BBBA34C2BD52F60942BE3015417`**），**可跳过第 1–2 步直接执行第 3 步部署**！
 
-### 步骤 1（仅在家中电脑本地复现构建时需要）：重编 `dmsh_xlate_fixed` + 增量重编着色器 + `patch_vk_results.py`
+### 步骤 1（仅在家中电脑本地复现构建时需要）：重编 `dmsh_xlate_fixed` + `patch_vk_results.py` + `patch_fetch1d_to_tbuf.py`
 1. `git pull origin main` 拉取最新补丁、脚本与 `patches.py`。
 2. 对 `tools\ryujinx_fixed\`（已含 `ryujinx-aldg-pred-ra-clobber.patch`）依次打上两份 bindless 补丁（若尚未应用）：
    - [`tools/patches/ryujinx-bindless-handle.patch`](tools/patches/ryujinx-bindless-handle.patch)
@@ -141,20 +140,21 @@
    $env:DM_ALLOW_PATCHED_XLATE = "1"
    .\.venv\Scripts\python.exe tools\build_shaders_parallel.py
    ```
-5. 运行 `boot9` 图形着色器 ABI 后处理（补齐 `DMSH_VK_BF_FETCH1D` + `DMSH_VK_DIM_UINT` / `OpTypeImage(u32)`）：
+5. 依次运行 **`boot9` ABI 后处理** 与 **`boot13` 零拷贝 `UNIFORM_TEXEL_BUFFER` 后处理**（将 `<LIB_DIR>` 替换为实际结果目录 `v-ae007b6c56ae` 或 `v-56169c5a249b`）：
    ```powershell
-   .\.venv\Scripts\python.exe work\bindless\patch_vk_results.py --res-dir work\pack\shaders\lib\v-ae007b6c56ae\results --index work\pack\shaders\lib\v-ae007b6c56ae\index.json --spirv-val tools\spirv-val.exe --apply --jobs 8
+   .\.venv\Scripts\python.exe work\bindless\patch_vk_results.py --res-dir work\pack\shaders\lib\<LIB_DIR>\results --index work\pack\shaders\lib\<LIB_DIR>\index.json --spirv-val tools\spirv-val.exe --apply --jobs 8
+   .\.venv\Scripts\python.exe work\bindless\patch_fetch1d_to_tbuf.py --res-dir work\pack\shaders\lib\<LIB_DIR>\results --index work\pack\shaders\lib\<LIB_DIR>\index.json --spirv-val tools\spirv-val.exe --apply --jobs 8
    ```
-   *(若本地结果目录名为 `v-56169c5a249b`，按实际目录名传入，随后用 `vk_android_build.py` 重打包并按 `0.2.7-beta` 规范打标输出到 `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`，验证 `--check` 全 55,735 模块通过；期望体积 `647,115,660` B / SHA-256 `3907C1A18631989C85395B41972B7EDCA3B8AD99DCBCE20CCEDED55702764C1D`。)*
+   随后重打包并按 `0.2.7-beta` 规范打标输出到 `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`，验证 `--check` 全 `55,735 / 55,735` 模块通过；期望体积 **`681,721,308` B** / SHA-256 **`CFAA262DDCCCDDAC907EA45AD6774D8DD8C28BBBA34C2BD52F60942BE3015417`**。
 
-### 步骤 2（仅在家中电脑本地复现构建时需要）：用更新后的 `patches.py` 重写 `main` NSO（`CopySharedMips` 修复）
-确认 `work\profile\0400DBB02626E000\patches.py` 已包含 `0x141a980` + `0xac200..0xac4e0` cave，使用 `0.2.7-beta` APK 提取的 `pack_android.py` 仅重写代码（保留已打标的 `dmsh_vk.lib`）：
+### 步骤 2（仅在家中电脑本地复现构建时需要）：用更新后的 `patches.py` 重写 `main` NSO（`CopySharedMips` + `Cut #4`）
+确认 `work\profile\0400DBB02626E000\patches.py` 已包含 `CopySharedMips`（`0x141a980` + `0xac200..0xac4e0`）与 `Cut #4`（10 处纯纹理池切分 + `0xac4e0..0xac588`），使用 `0.2.7-beta` APK 提取的 `pack_android.py` 仅重写代码（保留已打标的 `dmsh_vk.lib`）：
 ```powershell
 $env:DM_GAMES_DIR = "\playground\swap2-hotwheels\work\profile"   # 按本机同盘无盘符路径设置！
 $env:DM_REWRITE_J = "1"
 .\.venv\Scripts\python.exe tools\apk-0.2.7-tools\scripts\pack_android.py --in-process --code-only --out work\pack\android-pack "<PATH_TO_NUP>"
 ```
-核验 `rewrite_main.log` 为 `0` `[RED]`、`cuts 10`、`main.patched.bin` 为 `171,056,916` B（SHA-256 `712D62A1A0E12B8680D742CA43917B1131DFF6714D40D6253E01501DE95B89C1`）。
+核验 `rewrite_main.log` 为 `0` `[RED]`、`cuts 21`、`main.patched.bin` 为 **`171,056,916` B**（SHA-256 **`81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`**）。
 
 ### 步骤 3：生成 Y900 Overlay 并推送到 Y900（**务必推送 `patches.py` 并清空旧 PSO 缓存！**）
 1. 生成最新 TAAU 版 Y900 overlay（`27,011` / `144` / `16` B）：

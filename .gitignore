@@ -58,6 +58,7 @@ work/device/boot8b_probe_summary.txt
 work/device/texture_table.txt
 work/device/env-boot*.txt
 work/device/env-s23-base.txt
+work/device/env-s23-pre-*.txt
 work/verify/app_logs/
 work/verify/y900_app_logs*/
 work/verify/swap2_logcat.txt
@@ -72,6 +73,7 @@ work/bindless/*.json
 work/bindless/spv_*.txt
 work/bindless/target_draws*.txt
 work/bindless/two_bugs_dump.txt
+work/bindless/*_out.txt
 
 # OS clutter
 .DS_Store

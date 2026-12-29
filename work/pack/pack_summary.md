@@ -93,3 +93,26 @@
   - Binary Capstone verification in `main.patched.bin`: `0x141a980` = `b #0xac200` (exact match), `0xac200..0xac4e0` = all `184/184` instructions (`736` B) bit-for-bit identical to `main.cuts.tsv`.
   - `sdk.patched.bin`: `17,596,276` B, SHA-256 `C9AF9D46802761879DF3C4DC2208374FD0B65AA95D489457DF05DBF11908478B` (`cuts 2, obs 5, gates 110`).
   - `pack.tsv` (`shaders\tshaders/v-ae007b6c56ae/dmsh_vk.lib`), `game_profile.tsv`, and `shaders/v-ae007b6c56ae/dmsh_vk.lib` preserved intact. `Swap2-Native/` git status clean.
+
+
+## 8. Boot11 `main` NSO Rebuild (Cut #4: Pure-Texture NVN2 Pool Separation)
+- **Command**: `tools/apk-0.2.7-tools/scripts/pack_android.py --in-process --code-only --out work/pack/android-pack "<nup>"` (`DM_GAMES_DIR=\playground\swap2-hotwheels\work\profile`, `DM_REWRITE_J=1`, `EXIT 0`; `main` 474.8s, `sdk` 11.3s, `subsdk0` reused).
+- **Rewrite Verification (`0` `[RED]` across all logs)**:
+  - `main` (`e23ebab4466a4e0105140f2196f75e67`): `cuts 21, obs 2, gates 203, PATCH_OFF -0x5c0000`, `ue_cvar` (`rhi.SyncInterval`, `r.Streaming.PoolSize`), `ue_malloc` (`0xac100`, `0x13570`, slot 26), engine region (`0x13550`).
+  - `main.patched.bin`: `171,056,916` B, SHA-256 `81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`, `main.android.key` = `856e3d5c9a660aa9eb63b0dbd1d2086bb04cb8122b7bb24c275b2c127188cd70 target=android`.
+  - Binary Capstone verification in `main.patched.bin`: **20/20** custom `CUTS` match bit-for-bit (`CopySharedMips` `0x141a980` + 184-insn cave `0xac200..0xac4e0`, Cut #4 10 single-word edits `0x13ba078/0x13c42cc/0x13e308c/0x13e2d08/0x13bb7d8/0x13bb84c/0x13ba620/0x13d02d4/0x13d0540/0x13d0650` + 42-insn cave `0xac4e0..0xac588`) and `0x13570` (`OBS_UE_MALLOC`) intact.
+  - `sdk.patched.bin`: `17,596,276` B, SHA-256 `C9AF9D46802761879DF3C4DC2208374FD0B65AA95D489457DF05DBF11908478B`, `sdk.android.key` = `f5f60db3e20c824cf09b11579b6c95de78bd65e074986b950e14872324019446 target=android`.
+  - `subsdk0.patched.bin` (`CD81A819...`), `pack.tsv`, `game_profile.tsv`, and `shaders/v-ae007b6c56ae/dmsh_vk.lib` (`3907C1A1...`) preserved untouched; `Swap2-Native/` git status clean.
+
+
+## 9. Boot13 Zero-Copy `UNIFORM_TEXEL_BUFFER` (`VkBufferView`) Rewrite (`FETCH1D` Elimination for VS/FS)
+- **Applied**: `work/bindless/patch_fetch1d_to_tbuf.py --apply --jobs 12` over `work/pack/shaders/lib/v-56169c5a249b/results/` (30.1s):
+  - **12,030 shaders converted** (`10,913` VS / `21,598` bindings + `1,117` FS / `1,234` bindings = **`22,832` zero-copy `IMG_UBO + UNIFORM_TEXEL_BUFFER` bindings**, `12,446 / 12,446` modules `spirv-val --target-env vulkan1.3` PASS, `0` FAIL, `0` rewrite errors).
+  - Remaining `DMSH_VK_BF_FETCH1D`: `0` VS, `0` FS, `5,563` CS (preserved for CS `img_retype_of`).
+- **Repacked & Restamped Output**:
+  - `work/pack/android-pack/shaders/v-ae007b6c56ae/dmsh_vk.lib`: **`681,721,308` B**, SHA-256 `CFAA262DDCCCDDAC907EA45AD6774D8DD8C28BBBA34C2BD52F60942BE3015417` (previous `boot9` SHA-256 `3907C1A1...`), header `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `42,914` entries, `55,735` modules.
+  - Binary binding spot-checks in final stamped `dmsh_vk.lib`:
+    - `016a3350bb52b81a` (`vs`): `b=2,3` `k=23(IMG_UBO), d=4(UNIFORM_TEXEL_BUFFER), f=0x0, dim=0x5(BUFFER), sk=0, sr=-1, so=0xffff`.
+    - `c7aeed38343db76d` (`ps`): `b=263` `k=23, d=4, f=0x0, dim=0x85(UINT|BUFFER)`, `b=268` `k=23, d=4, f=0x0, dim=0x5(FLOAT|BUFFER)`; `b=261(0x81), 265(0x82), 267(0x89)` preserved.
+    - `4dd87ffbbbd7bc24`, `60ac2962f0c345b0` (`b=258 dim=0x81`), `4088316610fc8b84` (`b=260 dim=0x81`), `2cc04610ad5f94ea` (`b=257 dim=0x1`) preserved.
+  - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**. `Swap2-Native/` git status clean.

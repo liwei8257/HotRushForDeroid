@@ -28,6 +28,20 @@ CUTS = {
     #    non-RT/non-UAV/non-sparse/non-linear 2D textures with matching format, valid CPU pointers ([res+0x90]), and
     #    identical tail byte length from nvnTextureGetViewOffset, memcpy the shared mip tail on the CPU so im->gpu_owned
     #    stays 0 and ST_TRACK cleanly uploads all streamed mips. All other textures fall back bit-identically to 0x141a988.
+    # 4) UE 5.7.4 NVN2RHI pure-texture pool separation (100% lossless DMA-BUF & fileback fix): stock UE5 puts ALL
+    #    non-compressible textures into Type 2 (flags=0x64 = CPU_CACHED|GPU_CACHED|SHADER_CODE, mixed with vertex/index/
+    #    uniform buffers; Type 0 has zeroed buckets and falls through to Type 2 at 0x13ba598), and unconditionally calls
+    #    nvnMemoryPoolGetBufferAddress at all 4 allocate sites (0x13ba620, 0x13d02d4, 0x13d0540, 0x13d0650) including on
+    #    Type 1 (0xa1 compressible RTs/depth) and on Free() (0x13d0830) for CPU_NO_ACCESS pools. In Swap2-Native
+    #    0.2.7-beta, SHADER_CODE causes nvnTextureInitialize (hle_nvn.c:923) to place texture pools as unswappable GPU
+    #    DMA-BUF ("a texture in a shader-code pool") while GetBufferAddress places Type 1 RT pools ("the pool's address").
+    #    FNVN2Texture (sole nvnTextureInitialize caller 0x13e2f18) never reads [res+0x98] (gpu_addr) and never calls
+    #    nvnTextureGetTextureAddress (0 callers). Repurpose Type 0 for all non-compressible textures (flags=0x24, 4
+    #    sub-allocator buckets matching Type 2, 1 MiB cutoff written at startup to *(u32*)(main+0x9e817dc)), keep the 3
+    #    non-texture w1=0 callers (0x13ba078 GPU-only buffers, 0x13c42cc shader scratch, 0x13e308c ZCull) on Type 2,
+    #    change Type 1 flags 0xa1 -> 0xa4 (CPU_CACHED|GPU_CACHED|COMPRESSIBLE so Free calls nvnMemoryPoolMap instead of
+    #    GetBufferAddress and fbk stays 0 with 0 tmpfile syscalls / 0 DMA-BUF), and skip GetBufferAddress for pool_type
+    #    < 2 via a 168-byte .text-only cave at 0xac4e0..0xac588 (176 B free before 0xac638). Type 2/3/4/5 are untouched.
     'e23ebab4466a4e0105140f2196f75e67': [
         (0x1356c, 'e1031faa', '33640294', 'nninitStartup: mov x1, xzr → bl #0xac638 to initialize UE 5.7.4 fixed-malloc globals before OBS_UE_MALLOC'),
         (0xac640, '137d04f9', '007d04f9', 'FMallocBinned3 ctor tail: str x19, [x8, #0x8f8] → str x0, [x8, #0x8f8] (store FMallocBinned3 object main+0x9ecb0f0)'),
@@ -38,6 +52,17 @@ CUTS = {
         (0x7a2b5bc, '20021fd6', 'c0035fd6', 'PLT nn::fs::GetCacheStorageMax: ret'),
         (0x141a980, '7f2303d5', '2046b217', 'NVN2RHI CopySharedMips: b #0xac200 to CPU-memcpy shared packaged 2D mip tails without CopyTextureToTexture setting gpu_owned=1 on BC textures'),
         (0xac200, '7fa21ab9a88208b9940000b4800240f9810a40b904000014c0060091010082526c9efd9737fc805274130590604e0df9d70fa07261a21ab9807a04f9219dfd97a88248b92a008052090880528c7a44f9e12300910200825203008e5204008252f42300910b01168bed0308cb0efd44d36b010d8a0d3c43a9e00308aabf010ceb4c0508aa6b019f9a1f410071ab010b8bcd0500d18c11c0daad11c0da8c851f116bba02a929010dcb0d0500518c7d05534d050daa8c050051e933899aad11c0daad1500528c010d0aed032baaed010d8b0f008092ad11c0daef21c99a29010c8bed030d4b6ca600a9ec032faa4a21cd9a4925c99a6ca601a9e2000094aa8248b9e8031faae9031f2a0b00a4524a7d02536a721ab96a1305904a11229115000014ee031f2a0d0180526f725ab9f0010c8bcc010c4b10f27dd3ac0d4c0b102200d10f0acf9a8c651d12ac010c4b8c791f538cf901118c611912eefd0011ce651a12c901090b29010c0b1fd100f1a00300548c0e088b8e3140296d1e088b08050091ae7100b9ac7900b9af8248b9ec7d0c1bac7500b9cc7d03534c792878ad7540b96c09cd1abf01176bc2fbff540e0880522f0080520d0180521f2003d51f2003d5f0030d2aad250f0bce651a53ef651a53df010c6b63ffff54ee0f104bd3ffff17a88248b9010082522901080be803084b290500513401080a88fe3f9115517492e00315aaf39dfd97a0873da9a0a300d1e1031faae20315aaf29efd97b5835df8e1031f2ae20314aae00315aaf1fbe59568fd03b0f8031faa084142fd1900a4521a08805210000014ea031f2a080180524a01144b694300910a0d4a0be00315aae11f80524a651d1202010a4b220100b9e0fbe595b5021c8b180700911fd300f1a00800547b1e188b68725ab9767740b9756300f9340bd61adf02176b820100540a0880522b00805209018052ec03092a29250b0b4a651a536b651a535f01146b63ffff54ea0f0c4b03000014ea031f2a090180520b01148b4a01144b2a0d4a0b', 'ff0303d1fd7b0ba9fb730aa9f96b09a9f76308a9f55b07a9f35306a9e00704a9e20f05a9611400b4421400b43f0002eb00140054f30301aaf40302aaf503032ae00313aa080040f9082140f900013fd6001300b4f30300aae00314aa080040f9082140f900013fd6401200b4f40300aa7f0214ebe011005468a2433989a243390801090a68111036764240f9361100b4974240f9f71000b4d84a40f9b81000b4f94a40f9791000b4d6220091f7220091e00316aab0e205b0104245f900023fd61f040071610f0054e00317aab0e205b0104245f900023fd61f040071a10e0054e00316aab0e205b0103e45f900023fd6fa03002ae00317aab0e205b0103e45f900023fd64803002a1f111e72210d0054e00316aab0e205b0105645f900023fd6fa03002ae00317aab0e205b0105645f900023fd65f03006bc10b0054e00316aab0e205b0105245f900023fd61f0000710d0b0054fa03002ae00317aab0e205b0105245f900023fd61f0000712d0a0054fb03002abf021b6bc20900545f031b6b5c339b1a6803154b9f03086b9c33881a1c09003453031c4b74031c4be00316aab0e205b0109245f900023fd61f0000710d080054fa03002ae00317aab0e205b0109245f900023fd61f0000712d070054fb03002a150080d233020034e0030091b0e205b010ee44f900023fd6e0030091e103132ae2031c2ab0e205b010f244f900023fd6e00316aae1030091b0e205b0103a45f900023fd6f50300aa130080d234020034e0030091b0e205b010ee44f900023fd6e0030091e103142ae2031c2ab0e205b010f244f900023fd6e00317aae1030091b0e205b0103a45f900023fd6f30300aabf021aeb420200547f021beb02020054420315cb680313cb5f0008eb810100542003138b0103158bddfbe595f35346a9f55b47a9f76348a9f96b49a9fb734aa9fd7b4ba9ff030391c0035fd6e00744a9e20f45a9f35346a9f55b47a9f76348a9f96b49a9fb734aa9fd7b4ba9ff0303917f2303d5ffc302d12bb94d14', 'CPU packaged 2D shared-mip-tail memcpy helper in dead cut FMallocBinned3 ctor space (fallback to 0x141a988 for non-packaged/RT/layered textures)'),
+        (0x13ba078, '2109680a', '41008052', 'GPU-only buffer alloc: bic w1 -> mov w1, #2 (keep on Type 2)'),
+        (0x13c42cc, 'e1031f2a', '41008052', 'NVN shader scratch alloc: mov w1, wzr -> mov w1, #2 (keep on Type 2)'),
+        (0x13e308c, 'e1031f2a', '41008052', 'NVN ZCull save alloc: mov w1, wzr -> mov w1, #2 (keep on Type 2)'),
+        (0x13e2d08, '48008052', '08008052', 'FNVN2Texture CPU-accessible pool_type: mov w8, #2 -> mov w8, #0 (pure-texture Type 0)'),
+        (0x13bb7d8, '29148052', '89148052', 'NVN2 Type 1 (compressible RT) flags: 0xa1 -> 0xa4 (CPU_CACHED|GPU_CACHED|COMPRESSIBLE so Free uses Map, not GetBufferAddress)'),
+        (0x13bb84c, 'fdbe9995', '25c3b397', 'NVN2 pool-table init tail: bl #0xac4e0 to enable Type 0 pure-texture buckets (flags=0x24, cutoff=1 MiB, no SHADER_CODE)'),
+        (0x13ba620, 'bf061c72', 'c1c7b317', 'FNVN2Memory::Allocate dedicated: skip nvnMemoryPoolGetBufferAddress for pure-texture pool_type < 2'),
+        (0x13d02d4, '7f061c72', '9a70b317', 'SubAllocator::Allocate path 1: skip nvnMemoryPoolGetBufferAddress for pure-texture pool_type < 2'),
+        (0x13d0540, '7f061c72', '0570b317', 'SubAllocator::Allocate path 2 (new chunk): skip nvnMemoryPoolGetBufferAddress for pure-texture pool_type < 2'),
+        (0x13d0650, '7f061c72', 'c76fb317', 'SubAllocator::Allocate path 3 (fallback): skip nvnMemoryPoolGetBufferAddress for pure-texture pool_type < 2'),
+        (0xac4e0, '6bf17dd360030291e103142a6b2100d16809c89a4a651d12e4031f2a29010a4b08fd001108657a92b502088b28fd0011e20315aa1c651a125a0200947a8f0ab8e9031baab5021c8b75831ff8288d00fc740700b9df02176b82f8ff546a3300910c088052080180522b0080522e0080521f2003d51f2003d51f2003d51f2003d5ed03082a08250e0b8c651a53ce651a536b0500119f01146b43ffff54ae7d03536c0300b92b0100b9', '016140fd010100fd016d40fd010d00fd017940fd011900fd018540fd012500fd89048052090900b9092100b9093900b9095100b9a9ee04b00a02a0522add07b9c8fbe51568a240391f0900714200005444384c14bf061c723b384c14c8a240391f090071420000546d8f4c147f061c72628f4c1488a240391f0900714200005402904c147f061c72f78f4c14e80f40f908a140391f0900714200005440904c147f061c7234904c14', 'Pure-texture NVN2 pool init + skip-GetBufferAddress trampolines in dead cut FMallocBinned3 ctor space (0xac4e0..0xac588)'),
     ],
 }
 
@@ -54,4 +79,8 @@ BINDING = [
      'now': 'build', 'goal': 'host', 'purpose': 'avoid CopyTextureToTexture marking streamed packaged BC textures gpu_owned=1 in Swap2-Native 0.2.7-beta',
      'why': 'vka_exec.c:copy_t2t sets im->gpu_owned=1 and vka_mipcopy.h:61 rejects block-compressed formats (bw!=1), permanently dropping subsequent CPU writes '
             'of fine streamed mips into guest storage; adding BC tiled mip writeback or per-level gpu_owned tracking in vka_tex.c fixes this host-wide'},
+    {'what': 'Pure-texture NVN2 memory pool separation (Type 0 flags=0x24 + Type 1 flags=0xa4 + skip GetBufferAddress for pool_type < 2)',
+     'now': 'build', 'goal': 'host', 'purpose': 'keep non-buffer texture pools out of unswappable GPU DMA-BUF and enable DM_MEM_FILEBACK_KINDS=texture in Swap2-Native 0.2.7-beta',
+     'why': 'UE5 Switch 2 NVN2RHI sets SHADER_CODE (0x40) on Type 2 pools holding textures and unconditionally calls nvnMemoryPoolGetBufferAddress on every pool; '
+            'teaching hle_nvn.c/vka_mem.c to defer placement of non-linear/non-buffer texture pools and ignore unused GetBufferAddress calls would fix this host-wide'},
 ]
