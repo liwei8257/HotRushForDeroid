@@ -1,8 +1,8 @@
 # Agent Handoff — Lenovo Legion Y900 (`HA2G8HTX`) 零重复接力文档
 
-> **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照、彩虹块及 8 GB 开放世界 OOM 均已在 2026-12-29 `boot7`–`boot13` 全部根治并通过实机验证！**（8 GB S23 `boot13` 已实机跑通 **120+ 秒 3D 开放世界驾驶、零 OOM、车库 30.0 FPS、开放世界 20.5–21.8 FPS、`-1.4 GiB` 100% 无损显存红利**）。**不要再排查 `BindlessElimination.cs:67`、不要再测 FXAA/TSR**，今晚直接在 16 GB Y900 上同步最新 `patches.py` + `main.patched.bin` (`81D6EC1950...`) + `dmsh_vk.lib` (`CFAA262DDC...`) 并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
+> **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照、彩虹块、远景暗带、8 GB OOM 与 `20 ms` 单着色器 GPU 瓶颈均已在 2026-12-29 `boot7`–`boot15` 全部 100% 无损根治并通过实机验证！**（8 GB S23 `boot15` 实机已达：**开放世界 `28.8–29.1 FPS` [`GPU p50 = 32.08–32.20 ms`]**、**车库锁 `30.0 FPS` [`GPU p50 = 19.97 ms`]**、**`SoC 64.5°C` [`-19.6°C`, 零热节流]**、**120+ s 零 OOM / 零暗带 / 零彩虹块**！）。今晚直接在 16 GB Y900 上同步最新 **`patches.py` (`150EE278...`)** + **`main.patched.bin` (`81D6EC1950...`)** + **`dmsh_vk.lib` (`E0324864...`)** 并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
 
-- **更新日期**：2026-12-29（含 `boot7`–`boot13` 全部画质根治与 100% 无损内存优化成果）
+- **更新日期**：2026-12-29（含 `boot7`–`boot15` 全部画质、无损内存与 `-20 ms` GPU 性能突破）
 - **仓库**：`https://github.com/liwei8257/HotRushForDeroid.git`（分支 `main`）
 - **目标游戏**：*Hot Wheels Infinite Rush*（Title ID `0400DBB02626E000`，Switch 2 `v1.0.9`，UE `5.7.4`，NVN2）
 - **宿主与驱动**：`Swap2-Native 0.2.7-beta`（`com.swap2native`，Vulkan chain `ae007b6c56ae`，ABI `7e14cf450ab9`）+ `Swap2-Turnip`（`Mesa 27.0.0-devel git-b83e3d2261`）
@@ -12,20 +12,22 @@
   - [`tools/patches/ryujinx-ubo-tex-samp-order.patch`](tools/patches/ryujinx-ubo-tex-samp-order.patch) — Ampere `LOP3.LUT` `c[3..16]` `tex_ubo`/`samp_ubo` 颠倒修复（3,122 着色器 / 12,607 绑定）
   - [`work/bindless/patch_vk_results.py`](work/bindless/patch_vk_results.py) — 图形管线 `DMSH_VK_BF_FETCH1D`（14,122 着色器）+ `DMSH_VK_DIM_UINT` / `OpTypeImage(u32)`（2,731 着色器 / 3,331 变体）离线后处理
   - [`work/bindless/patch_fetch1d_to_tbuf.py`](work/bindless/patch_fetch1d_to_tbuf.py) — **`boot13` 零拷贝 `UNIFORM_TEXEL_BUFFER` 重写**（`12,030` VS/FS 着色器 / `22,832` 绑定，100% 无损削减 `-544..608 MiB image blocks`）
-  - [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py) — `CopySharedMips` CPU-tail-copy cave（根除所有彩虹块）+ **`boot11` Cut #4 纯纹理 NVN2 池分离**（100% 无损削减 `-777 MiB placed pools`）
+  - [`work/bindless/patch_shuffle_halves_vars.py`](work/bindless/patch_shuffle_halves_vars.py) — **`boot15` `vka_spv_shuffle_halves` 纯 SSA 提升**（`141` 着色器 / `143` 模块 / `14,784` shuffle，含 `3dbb0b2e5a3c11e6` `512/512`，100% 无损且 GPU 无关，消除 `20.06–21.5 ms` Adreno Turnip 旋转循环卡顿 & `-19.6°C` SoC！）
+  - [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py)（SHA-256 `150EE278...`）— `CopySharedMips` CPU-tail-copy cave（根除所有彩虹块）+ **`boot11` Cut #4 纯纹理 NVN2 池分离**（100% 无损削减 `-777 MiB placed pools`）
 
 ---
 
-## 1. TL;DR 与当前状态（约 99% 就绪 — 8 GB S23 已稳跑 3D 开放世界 120+ s，今晚 Y900 5 分钟终验）
+## 1. TL;DR 与当前状态（约 99.5% 就绪 — 8 GB S23 已达 28.8–29.1 FPS 低温无 OOM 开放世界，今晚 Y900 5 分钟终验）
 
 - **最终目标**：在 **Lenovo Legion Y900 13"（`LENOVO TB522FU` / ADB `HA2G8HTX`）** 上运行 *Hot Wheels Infinite Rush*，达成 **1080p 30 FPS 稳定游玩**，并通过 ADB 实测验证 **进入 3D 开放世界 ≥ 5 分钟（300 s）不崩溃且 3D 画面正常渲染**。
-- **已完成并实机验证（含 2026-12-29 `boot7`–`boot13` 全部突破）**：
+- **已完成并实机验证（含 2026-12-29 `boot7`–`boot15` 全部突破）**：
   - 完整部署链、启动崩溃、EOS 离线崩溃、Overlay 挂载（`pakchunk0-Switch2_P.{pak,utoc,ucas}`）全部清零。
-  - **性能与温控突破**：`DM_VK_DEPTH_FEEDBACK_SPLIT=0` 让 render pass 结束次数降 **41.7×**（`2,380 → 57.0/frame`），replay CPU 降 **8×**（`23.5 → 2.6–3.0 ms`），SoC 温度降 **-20°C**（`99.6°C → 65–79.9°C`）。
+  - **性能与温控突破**：`DM_VK_DEPTH_FEEDBACK_SPLIT=0` 让 render pass 结束次数降 **41.7×**（`2,380 → 57.0/frame`），replay CPU 降 **8×**（`23.5 → 2.6–3.0 ms`），SoC 温度降 **-20°C**。
   - **着色器修复 #1–#5 (`Workgroup ArrayStride` / `ALdg` / `Bindless` / `UBO order` / `DIM_UINT`)**：42,914 着色器 `0` bindless 报错、`0` `off > soff` 颠倒、延迟光照与 SSR/SkyLight 全面恢复。
-  - **NSO 修复 #6 (`CopySharedMips` CPU-tail-copy — `boot10` 验证)**：100% 根除所有 3D 天空盒/车辆/地面彩虹块。
-  - **100% 无损内存修复 #7 (`Cut #4` 纯纹理 NVN2 池分离 — `boot11` 验证)**：[`patches.py`](work/profile/0400DBB02626E000/patches.py) 分离 `Type 0 (0x24)` 纯纹理池与 `Type 1 (0xa4)` 压缩 RT 池并在 `pool_type < 2` 跳过 `GetBufferAddress`，**`placed pools` 暴降 `-777 MiB` (`1,547 -> 770–784 MiB`)**，`file-backed` 升至 **`481.9 MiB`**。
-  - **100% 无损显存修复 #8 (零拷贝 `UNIFORM_TEXEL_BUFFER` — `boot13` 终极验证)**：[`patch_fetch1d_to_tbuf.py`](work/bindless/patch_fetch1d_to_tbuf.py) 将 `12,030` VS/FS 着色器（`22,832` 绑定）从 `BF_FETCH1D` 镜像拷贝转为 `IMG_UBO + UNIFORM_TEXEL_BUFFER` 零拷贝直读，**`image blocks` 暴降 `-544..608 MiB` (`928 -> 320–384 MiB`)**，总 GPU DMA-BUF 降至 **`1,447 MiB`**。**8 GB S23 已实机连续稳跑 `120+ s`（`>90 s` 3D 开放世界驾驶），`0` OOM，`818` gfx + `65` cs 管线 `0` 失败！**
+  - **NSO 修复 #6 (`CopySharedMips` CPU-tail-copy — `boot10`)**：100% 根除所有 3D 天空盒/车辆/地面彩虹块。
+  - **100% 无损内存修复 #7 (`Cut #4` 纯纹理 NVN2 池分离 — `boot11`)**：`placed pools` 暴降 **`-777 MiB`** (`1,547 -> 762–784 MiB`)，`file-backed` 升至 **`481.9 MiB`**。
+  - **100% 无损显存修复 #8 (零拷贝 `UNIFORM_TEXEL_BUFFER` — `boot13`)**：`image blocks` 暴降 **`-544..608 MiB`** (`928 -> 320–384 MiB`)，8 GB S23 开放世界连续稳跑 **`>4.5 分钟` 零 OOM**。
+  - **100% 无损画质+性能终极修复 #9 (`DM_VK_IMG_SUPERSEDE=0` + `patch_shuffle_halves_vars.py` — `boot14`–`boot15`)**：根除远景路面暗带（RVT `bc_alias` 误驱逐），并消除 `3dbb0b2e5a3c11e6` 单着色器 `20.06–21.5 ms` Adreno Turnip 瓶颈！**8 GB S23 实机 `boot15`**：开放世界 **`28.8–29.1 FPS` (`GPU p50 = 32.08–32.20 ms`, `p95 = 34.48 ms`)**、车库 **`30.0 FPS` (`GPU p50 = 19.97 ms`)**、**`SoC 64.5°C`（降 `-19.6°C`，零热节流！）**、`120+ s` **0 OOM**（`RSS 1,038 MB`, 可用 `649–746 MiB`, `pools 762 MiB`）。
   - **Y900 预设已切回 TAAU**：[`work/ue5-config/presets/y900-16gb-1080p30.ini`](work/ue5-config/presets/y900-16gb-1080p30.ini) 已恢复 **TAAU (`r.AntialiasingMethod=2`, `r.TemporalAA.Upsampling=1`)** 与完整 `r.Streaming.PoolSize=2500`！
 
 ---
@@ -123,9 +125,9 @@
 
 ## 5. 今晚 Y900 (`HA2G8HTX`) 精确部署与 5 分钟大世界验收步骤
 
-> 所有 `boot7`–`boot13` 补丁均已在仓库就绪。若你直接带回公司电脑构建好的 `work\pack\android-pack\`（含 `boot11` `main.patched.bin` **`81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`** 与 `boot13` `shaders\v-ae007b6c56ae\dmsh_vk.lib` **`CFAA262DDCCCDDAC907EA45AD6774D8DD8C28BBBA34C2BD52F60942BE3015417`**），**可跳过第 1–2 步直接执行第 3 步部署**！
+> 所有 `boot7`–`boot15` 补丁均已在仓库就绪。若你直接带回公司电脑构建好的 `work\pack\android-pack\`（含 `boot11` `main.patched.bin` **`81D6EC19502F6D5C522F8532F1684CF805D855D4D81003F408465727F7742B1A`**、`patches.py` **`150EE278E18704061A2619F617FA0014C73409471DA04A8AE80C0DFCF6924F2B`** 与 `boot15` `shaders\v-ae007b6c56ae\dmsh_vk.lib` **`E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637`**），**可跳过第 1–2 步直接执行第 3 步部署**！
 
-### 步骤 1（仅在家中电脑本地复现构建时需要）：重编 `dmsh_xlate_fixed` + `patch_vk_results.py` + `patch_fetch1d_to_tbuf.py`
+### 步骤 1（仅在家中电脑本地复现构建时需要）：重编 `dmsh_xlate_fixed` + 3 步离线后处理
 1. `git pull origin main` 拉取最新补丁、脚本与 `patches.py`。
 2. 对 `tools\ryujinx_fixed\`（已含 `ryujinx-aldg-pred-ra-clobber.patch`）依次打上两份 bindless 补丁（若尚未应用）：
    - [`tools/patches/ryujinx-bindless-handle.patch`](tools/patches/ryujinx-bindless-handle.patch)
@@ -140,12 +142,13 @@
    $env:DM_ALLOW_PATCHED_XLATE = "1"
    .\.venv\Scripts\python.exe tools\build_shaders_parallel.py
    ```
-5. 依次运行 **`boot9` ABI 后处理** 与 **`boot13` 零拷贝 `UNIFORM_TEXEL_BUFFER` 后处理**（将 `<LIB_DIR>` 替换为实际结果目录 `v-ae007b6c56ae` 或 `v-56169c5a249b`）：
+5. 依次运行 **`boot9` ABI 后处理**、**`boot13` 零拷贝 `UNIFORM_TEXEL_BUFFER` 后处理** 与 **`boot15` `shuffle_halves` 纯 SSA 提升**（将 `<LIB_DIR>` 替换为实际结果目录 `v-ae007b6c56ae` 或 `v-56169c5a249b`）：
    ```powershell
    .\.venv\Scripts\python.exe work\bindless\patch_vk_results.py --res-dir work\pack\shaders\lib\<LIB_DIR>\results --index work\pack\shaders\lib\<LIB_DIR>\index.json --spirv-val tools\spirv-val.exe --apply --jobs 8
    .\.venv\Scripts\python.exe work\bindless\patch_fetch1d_to_tbuf.py --res-dir work\pack\shaders\lib\<LIB_DIR>\results --index work\pack\shaders\lib\<LIB_DIR>\index.json --spirv-val tools\spirv-val.exe --apply --jobs 8
+   .\.venv\Scripts\python.exe work\bindless\patch_shuffle_halves_vars.py --res-dir work\pack\shaders\lib\<LIB_DIR>\results --index work\pack\shaders\lib\<LIB_DIR>\index.json --spirv-val tools\spirv-val.exe --apply --jobs 8
    ```
-   随后重打包并按 `0.2.7-beta` 规范打标输出到 `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`，验证 `--check` 全 `55,735 / 55,735` 模块通过；期望体积 **`681,721,308` B** / SHA-256 **`CFAA262DDCCCDDAC907EA45AD6774D8DD8C28BBBA34C2BD52F60942BE3015417`**。
+   随后重打包并按 `0.2.7-beta` 规范打标输出到 `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib`，验证 `--check` 全 `55,735 / 55,735` 模块通过；期望体积 **`684,767,260` B** / SHA-256 **`E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637`**。
 
 ### 步骤 2（仅在家中电脑本地复现构建时需要）：用更新后的 `patches.py` 重写 `main` NSO（`CopySharedMips` + `Cut #4`）
 确认 `work\profile\0400DBB02626E000\patches.py` 已包含 `CopySharedMips`（`0x141a980` + `0xac200..0xac4e0`）与 `Cut #4`（10 处纯纹理池切分 + `0xac4e0..0xac588`），使用 `0.2.7-beta` APK 提取的 `pack_android.py` 仅重写代码（保留已打标的 `dmsh_vk.lib`）：

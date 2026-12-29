@@ -116,3 +116,13 @@
     - `c7aeed38343db76d` (`ps`): `b=263` `k=23, d=4, f=0x0, dim=0x85(UINT|BUFFER)`, `b=268` `k=23, d=4, f=0x0, dim=0x5(FLOAT|BUFFER)`; `b=261(0x81), 265(0x82), 267(0x89)` preserved.
     - `4dd87ffbbbd7bc24`, `60ac2962f0c345b0` (`b=258 dim=0x81`), `4088316610fc8b84` (`b=260 dim=0x81`), `2cc04610ad5f94ea` (`b=257 dim=0x1`) preserved.
   - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**. `Swap2-Native/` git status clean.
+
+
+## 10. Boot15 Subgroup Half-Shuffle SSA Promotion (`vka_spv_shuffle_halves` Unlock)
+- **Applied**: `work/bindless/patch_shuffle_halves_vars.py --apply` over `work/pack/shaders/lib/v-56169c5a249b/results/` (5.88s):
+  - **141 shaders / 143 modules / 14,784 shuffles** promoted from single-store `Function` variables to pure SSA (`139` CS / `139` modules / `14,528` shuffles + `2` PS / `4` modules / `256` shuffles; `143 / 143` `spirv-val --target-env vulkan1.3` PASS, `0` FAIL, `0` rewrite errors).
+  - Includes `3dbb0b2e5a3c11e6` (`512/512` `direct 0->512`, `421,876` B uncompressed) and all 5 `512`-shuffle LocalExposure CS permutations (`f981198d`, `e375e552`, `3dbb0b2e`, `3a97b594`, `10f16a35`).
+- **Repacked & Restamped Output**:
+  - `work/pack/android-pack/shaders/v-ae007b6c56ae/dmsh_vk.lib`: **`684,767,260` B**, SHA-256 `E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637` (prev `boot13` `CFAA262D...`), header `chain=6ea0b915c664`, `vk_chain=ae007b6c56ae`, `abi=7e14cf450ab9`, `42,914` entries, `55,735` modules.
+  - All `boot9`/`boot13` bindings preserved unchanged (`21,598` VS + `1,234` FS `IMG_UBO+UNIFORM_TEXEL_BUFFER`; `0` VS/FS + `5,563` CS `BF_FETCH1D`).
+  - Verified via `vk_android_build.py --check`: **all 55,735 / 55,735 modules decompress and pass `spirv-val --target-env vulkan1.3` (`EXIT 0`)**. `Swap2-Native/` git status clean.
