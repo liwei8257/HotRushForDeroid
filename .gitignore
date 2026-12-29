@@ -48,6 +48,7 @@ tools/ryujinx_fixed/
 # Generated packs, translated shaders, extracted game configs, and built overlays
 0400DBB02626E000-work/
 work/pack/android-pack/
+work/pack/android-pack-code/
 work/pack/shaders/
 work/ue5-config/extracted/
 work/ue5-config/overlays/
@@ -61,6 +62,9 @@ work/device/env-s23-base.txt
 work/device/env-s23-pre-*.txt
 work/verify/app_logs/
 work/verify/y900_app_logs*/
+work/verify/y900_m1_*/
+work/verify/y900_m2_*/
+work/verify/y900_save_dump/
 work/verify/swap2_logcat.txt
 work/pack/uint_fetch1d_scan.json
 

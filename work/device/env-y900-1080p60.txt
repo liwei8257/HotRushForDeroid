@@ -23,12 +23,12 @@ DM_VK_TBUF_IMG_ANY=0
 DM_VK_IMG_SUPERSEDE=0
 DM_VK_IMG_LIMIT_MB=1024
 DM_VK_PUSH_DELTA=1
-DM_VK_OQ_REUSE=2
+DM_VK_OQ_REUSE=4
 
-# REQUIRED BEFORE BENCHMARKING — query Y900 CPU topology via ADB first:
-#   for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $p: $(cat $p/related_cpus) max=$(cat $p/cpuinfo_max_freq); done
-# Uncomment and set decimal bitmask of Prime cores (e.g. CPUs 6-7 => 192; verify on HA2G8HTX!):
-# DM_VK_AFF_REPLAY=192
+# M2 A/B verified winner (vs AFF=192 + OQ_REUSE=2): ft p95 37.86 -> 20.76 ms, 1% Low 12.6 -> 35.9 FPS,
+# max 548.1 -> 44.9 ms, 0 out-of-order/culling glitches.
+# 63 = CPUs 0-5 @ 3.53 GHz (cooler); 255 (all CPUs) is a verified alternative (max 36.2 ms).
+DM_VK_AFF_REPLAY=63
 
 # Optional GPU clock floor A/B (can also toggle live via ctl.txt: "env DM_VK_GPU_FLOOR=100"):
 # DM_VK_GPU_FLOOR=100

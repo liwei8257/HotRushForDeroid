@@ -61,6 +61,15 @@ CUTS = {
     #        no-ops), call MainState->OnOperationsCancelled() (0x4bc3bc0) if x20 != NULL, build FName("Error") at [sp],
     #        call UFsmState::Transition(this, FName("Error"), 0, 0) (0x405c86c), and branch to epilogue 0x4bb3710 (retab).
     #    OnlineSubsystemNintendo, MileNetOnline, nn::account, and save0: (nn::fs::MountSaveData) remain 100% untouched.
+    # 6) Skip persistent 5-page first-boot options wizard (4 B, 0 cave bytes, 0 progression/reward side effects):
+    #    UFirstBootGameOptionsFSMState::OnExit (main+0x5337a7c) sets UHWPlayerProfile::FirstOptionSetup (+0x10d6) = 1
+    #    in RAM only with no MarkDirty/Save call, and on Y900 (save0:/PlayerProfile, mgvs GVAS) FirstOptionSetup and all
+    #    23 top-level 0x0040000001000000 flags remain absent (false) on disk across relaunches, while Settings (zh-Hans,
+    #    bIsUsingInches=true) DO persist. UFirstBootOptionsSwitchFSMState::OnEnter (main+0x5337af8) checks [profile+0x10d6]
+    #    at main+0x5337b2c: 0 -> [x19+0x50] (launch wizard), !=0 -> [x19+0x48] (skip wizard). Replace ldrb w8, [x0, x8]
+    #    with mov w8, #1 (0x52800028); w8 is only read by cmp w8, #0 at 0x5337b38 and overwritten at 0x5337b3c. Unlike
+    #    [FirstBoot] SkipFirstBoot=true (QA path running 0x55c0b00/0x55c0ec4 on 6 reward IDs & vehicle bitset and forcing
+    #    bIsFirstBootCompleted=1), this leaves Career, PlayerProfile, FirstRace, unlocks, and save0: 100% untouched.
     'e23ebab4466a4e0105140f2196f75e67': [
         (0x1356c, 'e1031faa', '33640294', 'nninitStartup: mov x1, xzr → bl #0xac638 to initialize UE 5.7.4 fixed-malloc globals before OBS_UE_MALLOC'),
         (0xac640, '137d04f9', '007d04f9', 'FMallocBinned3 ctor tail: str x19, [x8, #0x8f8] → str x0, [x8, #0x8f8] (store FMallocBinned3 object main+0x9ecb0f0)'),
@@ -84,6 +93,7 @@ CUTS = {
         (0xac4e0, '6bf17dd360030291e103142a6b2100d16809c89a4a651d12e4031f2a29010a4b08fd001108657a92b502088b28fd0011e20315aa1c651a125a0200947a8f0ab8e9031baab5021c8b75831ff8288d00fc740700b9df02176b82f8ff546a3300910c088052080180522b0080522e0080521f2003d51f2003d51f2003d51f2003d5ed03082a08250e0b8c651a53ce651a536b0500119f01146b43ffff54ae7d03536c0300b92b0100b9', '016140fd010100fd016d40fd010d00fd017940fd011900fd018540fd012500fd89048052090900b9092100b9093900b9095100b9a9ee04b00a02a0522add07b9c8fbe51568a240391f0900714200005444384c14bf061c723b384c14c8a240391f090071420000546d8f4c147f061c72628f4c1488a240391f0900714200005402904c147f061c72f78f4c14e80f40f908a140391f0900714200005440904c147f061c7234904c14', 'Pure-texture NVN2 pool init + skip-GetBufferAddress trampolines in dead cut FMallocBinned3 ctor space (0xac4e0..0xac588)'),
         (0x4bcf274, '68264139', '08008052', 'UMpProfileInitializationFsmState::ShowErrorDialog: ldrb w8, [x19, #0x49] (bShowErrors) -> mov w8, #0 (skip Popup #1 cleanly)'),
         (0x4bb34b4, 'b30000b488000034e00313aa1ce7dd96c8024039ffcf03a9930000b468000034e00313aa16e7dd96e0e30091e1030191d488e296602640f9ee3f0094e8630091', '28008052686201397f2a00f9740000b4e00314aabe41009401ac01b021340c91e0030091cab6d996e10340f9e00313aae2031f2ae3031f2ae0a4d29788000014', 'UIgnitionOnlineOperationExecutableFSMState::OnEnter: execute CANCEL path (OnOperationsCancelled + Transition("Error")) inline to skip Popup #2 (DIALOG-OL_MILENET-CONTENTS-LOCKED)'),
+        (0x5337b2c, '08686838', '28008052', 'UFirstBootOptionsSwitchFSMState::OnEnter: ldrb w8, [x0, x8] (FirstOptionSetup +0x10d6) -> mov w8, #1 (skip repeating 5-page setup wizard cleanly with zero progression/save side effects)'),
     ],
 }
 
@@ -110,4 +120,9 @@ BINDING = [
             'present two blocking dialogs after PRESS ANY BUTTON; .ini overrides cannot suppress either without hitting an infinite '
             'State 5 hang or MileNet NULL dereference, so taking the built-in bShowErrors==false and CANCEL (OnOperationsCancelled + "Error") '
             'paths is a clean 68-byte build-specific cut'},
+    {'what': 'Skip repeating 5-page first-boot options wizard (main+0x5337b2c)',
+     'now': 'build', 'goal': 'build', 'purpose': 'game-specific Hot Wheels Infinite Rush offline/save UX fix',
+     'why': 'UFirstBootGameOptionsFSMState::OnExit (main+0x5337a7c) sets FirstOptionSetup (+0x10d6) in RAM without saving, '
+            'leaving the 5-page wizard repeating on relaunch; forcing mov w8, #1 at main+0x5337b2c takes the built-in skip '
+            'branch [x19+0x48] without invoking the side-effectful QA [FirstBoot] SkipFirstBoot=true path'},
 ]

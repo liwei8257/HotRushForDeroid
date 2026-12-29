@@ -1,6 +1,8 @@
 # Agent Handoff — Lenovo Legion Y900 (`HA2G8HTX`) 零重复接力文档
 
 > **给下一个 Agent 的第一句话**：先通读本文件。**项目所有画质、黑屏、光照、彩虹块、远景暗带、8 GB OOM、`20 ms` 单着色器 GPU 瓶颈与启动双离线联网弹窗均已在 2026-12-29 `boot7`–`boot17` 全部根治并通过实机验证！**（8 GB S23 `boot15` 实机已达：**开放世界 `28.8–29.1 FPS` [`GPU p50 = 32.08–32.20 ms`]**、**车库锁 `30.0 FPS` [`GPU p50 = 19.97 ms`]**、**`SoC 64.5°C` [`-19.6°C`, 零热节流]**、**120+ s 零 OOM / 零暗带 / 零彩虹块**；`boot17` 单按 `A` 跳过全部启动离线弹窗直达 `+ Continue`！）。今晚直接在 16 GB Y900 上同步最新 **`patches.py` (`D971F1A4...`)** + **`main.patched.bin` (`0768DF4F...`)** + **`dmsh_vk.lib` (`E0324864...`)** 并跑满 **3D 开放世界 ≥ 300 秒（5 分钟）最终验收**！
+>
+> **⚠️ 2026-12-29 晚间实测纠偏（优先读第 9 节！）**：Y900 真实重负载开放世界驾驶目前基本只有 **`30+ FPS`**（**Low 帧约 `20 FPS`**），DynamicRes **偏模糊**，且 `SoC 105°C` 为真实热降频（`mStatus=3`）。**下一步严格按第 9 节执行：① 让存盘机制彻底正常（验证 `Cut #6` + 查明 23 个顶层首启标志未落盘原因）；② 先查清真实重负载瓶颈（CPU/GPU/降频/pass 归因），再推进优化。**
 
 - **更新日期**：2026-12-29（含 `boot7`–`boot15` 全部画质、无损内存与 `-20 ms` GPU 性能突破）
 - **仓库**：`https://github.com/liwei8257/HotRushForDeroid.git`（分支 `main`）
@@ -266,3 +268,41 @@ $env:DM_REWRITE_J = "1"
 - **Priority 2（双端 100% 无损红利 — `spirv-opt -O` 重打包 `dmsh_vk.lib`）**：补齐同版本 `tools/spirv-opt.exe`（仓库已有 `SPIRV-Tools-opt.dll` 与 `spirv-val.exe`），备份 `E0324864...`，对 `results/*.r` 离线跑 `-O` + 全量 `spirv-val` 校验，清 `vk_pipelines*` 后做 GPU p50 / PSO 编译耗时 A/B。详见 [`LOSSLESS_OPTIMIZATION_GUIDE.md`](work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md) §3.1。
 - **Priority 3（S23 8 GB 日用收尾 — `boot18b`）**：用 `8gen2-8gb`（`30 FPS`）+ 三项无损回放开关复测高速驾驶 ≥ 5 分钟，验证比 `boot15`（`64.5°C`）更低温度与零 OOM（可选测 `40 FPS` 折中档）。
 - **Priority 4（帧率达标后的自由度与离线兜底 — 可选）**：① 审计残余 `14/184` 处未保护 `[reg,#0xa00]` MileNet 指针（防 TimeAttack/UGC 等深层菜单离线崩溃）及 DLC 解锁位；② 按 [`ROUTE_DECISION.md`](work/survey/ROUTE_DECISION.md) Stage 1–2 用 CUE4Parse/FModel（`GAME_UE5_7`）或自写解析器打通车辆调校（`3,996`）/ 赛道（`278`）/ FSM（`2,282`）的 `_P.pak` 资产级 Mod。
+
+---
+
+## 9. 2026-12-29 晚间实测复盘 & 下一阶段核心待办（必读）
+
+### 9.1 现实基线（用户实玩纠偏 — 严禁再用静止出生点自欺欺人）
+- **真实重负载开放世界驾驶**（`3,611–6,803` draws、`1,527–1,983` OQ、`89–823` render passes）：
+  - 实际帧率基本在 **`30+ FPS`**，**Low 帧约 `20 FPS` 左右**（实测 `ft p95 72.48–164.96 ms`，`step3_sysmem.log` 重载处甚至跌至 `13.4–14.2 FPS`），**远未达到稳 60 FPS**。
+  - DynamicRes 频繁压低，**渲染分辨率偏模糊、不理想**。
+  - **`SoC 105°C` 不是 HUD 显示 bug**：ADB 直读 `SM8750P` 传感器确认 `CPU 102–107°C`、`GPU5 103–105.8°C`（Thermal HAL `mStatus=3` 严重热降频），`BAT` 连续满载升至 `42°C`。
+- **对比说明（避免误导）**：
+  - M1（`1080p30`）308 s 压测通过（均值 `29.5 FPS`，稳态 `ft p50 33.2–33.5 ms` / `p95 35.4–36.3 ms`，`BAT 25→38°C`，但 `GPU5` 峰值曾达 `105.1°C`）。
+  - 车库轻场景可稳 `60.0 FPS`（`1% Low 55 FPS`），出生点轻场景（`~2,560` draws）`AFF=63 + OQ_REUSE=4` 可到 `p95 20.76 ms` / `1% Low 35.9 FPS`，**但这些都不能代表真实开放世界驾驶性能**。
+
+### 9.2 下一阶段核心待办（严格按用户指定顺序）
+
+1. **待办 1 — 使得存盘机制真正正常**
+   - **当前状态**：`save0:` 底层原子提交（`Career` / `PlayerProfile`）本身正常（语言 `zh-Hans`、单位、车辆与赛道集合均已落盘）；已编好并推入 Y900 的 **`Cut #6`**（[`patches.py`](work/profile/0400DBB02626E000/patches.py) `24` cuts / `main+0x5337b2c` 4 字节跳过 5 页设置向导，`main.patched.bin` `22B4948A...`）**待用户实机验证**。
+   - **遗留根因待彻底排查**：磁盘 `PlayerProfile`（`100,748` B）中 `UHWPlayerProfile` 顶层 **23 个首启/引导标志**（含 `FirstOptionSetup` `+0x10d6`、`WelcomeScreen` `+0x10d7`、`FirstRace` `+0x10d8`、`bIsEulaAccepted` `+0x10d9`、`bIsFirstBootCompleted` `+0x68` 等）均为缺失/`false`；已知 `UFirstBootGameOptionsFSMState::OnExit` (`0x5337a7c`) 只在内存置 `FirstOptionSetup=1` 而未调 `MarkDirty`/`Save`。
+   - **验收标准**：完整验证「修改设置、完成首场赛事、解锁车辆/生涯进度」冷重启后是否 **100% 持久保留**；若仍有丢失或重播，需定位 `PlayerProfile` 标脏与保存时机并彻底修复（不只是跳过设置向导）。
+   - *避坑提醒*：**禁用 `[FirstBoot] SkipFirstBoot=true`**（反汇编确认其会改写车辆位图并触发 6 个奖励/进度 ID，有真实副作用）。
+
+2. **待办 2 — 先查清真实性能瓶颈，再推进下一步优化（帧率 + Low 帧 + 分辨率）**
+   - **铁律**：全部测试必须在**真实重负载开放世界驾驶场景（`3,600+` draws）**进行，**严禁使用静止出生点（`~2,560` draws）报喜**。
+   - **第一步 — 瓶颈精准归因（先诊断，再动刀）**：
+     - 用 `DM_VK_GPUPROF=300`（Pass 级 GPU Top-5，**禁开 `DM_VK_GPUPROF_DRAWS=1`**）+ `DM_LONGFRAME=1`（拆解 GPU stall / CPU replay / give-back / PSO）+ 实时 CPU/GPU 频点与结温曲线；
+     - 量化拆分：**「真实算力瓶颈」vs「`105°C` 热降频损失」各占多少**，以及 CPU 录制（`20–38 ms`）与 GPU（`22–38 ms`）各自耗时在哪些具体 render pass / draw / OQ 上。
+   - **第二步 — 补完尚未跑通的 3 组高杠杆 A/B**：
+     - `TU_DEBUG=gmem` vs `TU_DEBUG=`（autotuner）vs `TU_DEBUG=sysmem`（2026-12-29 晚 `step3_gmem.log` 停在 `69` draws 菜单，**尚未在开放世界真正测到**；注意每次切换需 `am force-stop com.swap2native`）；
+     - [`y900-16gb-1080p60-oq0`](work/ue5-config/presets/Switch2Engine-y900-60fps-oq0.ini)（关闭全部 `1,722`/帧遮挡查询）与 [`y900-16gb-1080p60-lean`](work/ue5-config/presets/y900-16gb-1080p60-lean.ini)（精简 SSR / MotionBlur / ViewDistance / Foliage / AO）；
+     - 评估 **渲染分辨率清晰度 vs 稳态帧率 / Low 帧 / 温度** 甜点（在确认瓶颈和压住 Low 帧/温度前，不盲目追虚高 60 帧）。
+   - **后续强制汇报口径**：每次实测必须如实给出 **`draws / passes / OQ`、`avg FPS`、`1% Low (1000 / ft p99)`、`ft p95 / max`、实际渲染分辨率/清晰度观感、以及连续 5 分钟 `CPU / GPU5 / BAT` 温度曲线与是否降频**。
+
+### 9.3 2026-12-29 晚间已落地并保留在本机的成果（勿重复构建）
+- **`spirv-opt -O` 无损着色器库**（**已推送 Y900**）：`dmsh_vk.lib` `468,437,460` B（raw SPIR-V `2,883.3 → 1,530.8 MB` `-46.9%`，`.lib` `-31.8%`，SHA-256 `45A423AACFBA42DB5F9B5BFB1EA0CBBB90C07DA9E4569C923EDD31D5648E43AE`，`0` 错误，保护全部 `785` 个 shuffle 着色器）；旧库备份在 `work/pack/shaders/dmsh_vk.lib.bak_boot15`。
+- **已验证 M2 调优参数**（已写入 [`env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) 与 [`env-y900-1080p60.txt`](work/device/env-y900-1080p60.txt)）：`DM_VK_AFF_REPLAY=63`（`0–5` 核 `3.53 GHz`；相比 `192` 大核显著减少过热争抢）+ `DM_VK_OQ_REUSE=4`。
+- **`Cut #6`（跳过 5 页设置向导）**（**已推送 Y900 待用户验证**）：[`patches.py`](work/profile/0400DBB02626E000/patches.py)（`24` cuts，raw SHA-256 `295C0D78...`）+ `main.patched.bin`（`171,056,916` B，SHA-256 `22B4948A744645DB26840F938145E72DE4D842C6B8E3F2F8CF25F4DC216A45A8`，`0 [RED]`）。
+- **两套独立测试预设**（已就绪）：[`Switch2Engine-y900-60fps-oq0.ini`](work/ue5-config/presets/Switch2Engine-y900-60fps-oq0.ini)、[`y900-16gb-1080p60-lean.ini`](work/ue5-config/presets/y900-16gb-1080p60-lean.ini)。

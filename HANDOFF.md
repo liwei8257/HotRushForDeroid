@@ -257,3 +257,4 @@ adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
 - **无损优化白话说明（已落地 6 项 + 待做 3 项 + 黑名单）**：[`work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md`](work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md)（重点待做：**Priority 2 `spirv-opt -O`**、`DM_VK_GPU_FLOOR` KGSL 频率保底、`DM_VK_CHUNK_PASS` 分块重叠）。
 - **技术路线决策（不做 UE 5.7 原生重写）**：[`work/survey/ROUTE_DECISION.md`](work/survey/ROUTE_DECISION.md)（Priority 4 可选：残余 MileNet 指针加固 + `_P.pak` 资产级 Mod）。
 - **Priority 3（S23 8 GB 日用收尾）**：`boot18b` 保留 `DM_FPS_TARGET=30`（或折中 `40`）+ 三项无损回放开关，复测高速驾驶 ≥ 5 分钟零 OOM 与降温效果。
+- **2026-12-29 晚间 Y900 实测纠偏与后续核心待办**：真实开放世界驾驶目前基本 **`30+ FPS`（Low 帧约 `20`）**、DynamicRes 偏模糊且 **`SoC 105°C` 真降频**；下一步优先 **① 彻底修复存盘机制** + **② 在重负载驾驶场景精准定位瓶颈后再优化**。详见 [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md) §9。
