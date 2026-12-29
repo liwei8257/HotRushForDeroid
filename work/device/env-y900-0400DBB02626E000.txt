@@ -30,6 +30,12 @@ DM_VK_IMG_SUPERSEDE=0
 DM_VK_IMG_LIMIT_MB=1024
 DM_VK_PUSH_DELTA=1
 DM_VK_OQ_REUSE=4
+# Fix vka_exec.c:1193/:1229 NCHUNK=32 render-pass explosion (728-823 passes/f, 120-165 ms spikes):
+DM_VK_CHUNK=0
+DM_VK_CHUNK_PASS=0
+# Sharp spatial upscaler alternative (replaces nearest when lower resolution is used):
+# DM_VK_PRESENT_FILTER=fsr1
+# DM_VK_FSR_SHARP=0.25
 
 # M2 A/B verified winner (vs AFF=192 + OQ_REUSE=2): ft p95 37.86 -> 20.76 ms, 1% Low 12.6 -> 35.9 FPS,
 # max 548.1 -> 44.9 ms. 63 = CPUs 0-5 @ 3.53 GHz (cooler); 255 (all CPUs) is a verified alternative (max 36.2 ms).

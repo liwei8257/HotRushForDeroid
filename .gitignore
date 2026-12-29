@@ -64,6 +64,7 @@ work/verify/app_logs/
 work/verify/y900_app_logs*/
 work/verify/y900_m1_*/
 work/verify/y900_m2_*/
+work/verify/y900_diag_*/
 work/verify/y900_save_dump/
 work/verify/swap2_logcat.txt
 work/pack/uint_fetch1d_scan.json

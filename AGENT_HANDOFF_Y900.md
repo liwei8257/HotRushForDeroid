@@ -285,21 +285,32 @@ $env:DM_REWRITE_J = "1"
 ### 9.2 下一阶段核心待办（严格按用户指定顺序）
 
 1. **待办 1 — 使得存盘机制真正正常**
-   - **当前状态**：`save0:` 底层原子提交（`Career` / `PlayerProfile`）本身正常（语言 `zh-Hans`、单位、车辆与赛道集合均已落盘）；已编好并推入 Y900 的 **`Cut #6`**（[`patches.py`](work/profile/0400DBB02626E000/patches.py) `24` cuts / `main+0x5337b2c` 4 字节跳过 5 页设置向导，`main.patched.bin` `22B4948A...`）**待用户实机验证**。
+   - **当前状态**：`save0:` 底层原子提交（`Career` / `PlayerProfile`）本身正常（语言 `zh-Hans`、单位、车辆与赛道集合均已落盘）；**2026-12-29 晚用户已实测确认 `Cut #6` + `save0:` 生效、可跳过新手向导**（[`patches.py`](work/profile/0400DBB02626E000/patches.py) `24` cuts / `main+0x5337b2c` 4 字节，`main.patched.bin` `22B4948A...`）。
    - **遗留根因待彻底排查**：磁盘 `PlayerProfile`（`100,748` B）中 `UHWPlayerProfile` 顶层 **23 个首启/引导标志**（含 `FirstOptionSetup` `+0x10d6`、`WelcomeScreen` `+0x10d7`、`FirstRace` `+0x10d8`、`bIsEulaAccepted` `+0x10d9`、`bIsFirstBootCompleted` `+0x68` 等）均为缺失/`false`；已知 `UFirstBootGameOptionsFSMState::OnExit` (`0x5337a7c`) 只在内存置 `FirstOptionSetup=1` 而未调 `MarkDirty`/`Save`。
    - **验收标准**：完整验证「修改设置、完成首场赛事、解锁车辆/生涯进度」冷重启后是否 **100% 持久保留**；若仍有丢失或重播，需定位 `PlayerProfile` 标脏与保存时机并彻底修复（不只是跳过设置向导）。
    - *避坑提醒*：**禁用 `[FirstBoot] SkipFirstBoot=true`**（反汇编确认其会改写车辆位图并触发 6 个奖励/进度 ID，有真实副作用）。
 
 2. **待办 2 — 先查清真实性能瓶颈，再推进下一步优化（帧率 + Low 帧 + 分辨率）**
+   - **已离线挖出的 3 条关键事实（2026-12-29 深夜源码+日志审计）**：
+     - **头号 Low 帧真凶 — `vka_exec.c:1193/:1229` 的 `NCHUNK=32` Render Pass 爆炸 Bug**：单次提交撞到 `32` 块上限后 `chunk()` 直接 `return` 漏更新 `g_chunk_d0`，导致剩余每个 draw 单独开关 Render Pass（`M1`: `656.3`/f、`RunA`: `696.4`/f、`RunB`: `751.8`/f、`Step3_sys`: **`749.5`/f，单帧 `823` passes / `ft p95 165 ms`**）。已在所有 Y900 env 中加入 **`DM_VK_CHUNK=0` + `DM_VK_CHUNK_PASS=0`** 零成本根除！
+     - **算力与发热归因**：`RunA` 1,524 条开放世界 `[longframe]` 中 **`70.4%` 为 `GPU_busy > 16.7 ms`**（`60.6%` `> 25 ms`），仅 `1.0%` 等 CPU 录制、`0.4%` PSO；但传感器同时证实 **`CPU0–7`（`96–104°C`）与 `GPU0–7`（`93–105.8°C`）一起烤硅片**，30 FPS 下甚至 CPU 先冲到 `100°C+`，叠加 `105.0°C` 硬件红线触发降频。
+     - **超分现状**：当前用的是 UE5 **TAAU**（`50%` 地板 ≈ `540p → 1080p`，偏模糊），宿主 **AMD FSR1**（`DM_VK_PRESENT_FILTER=fsr1`）此前**未开启**；已新增独立 **`y900-16gb-720p60-fsr1`** 预设（`1024×576..1280×720` + FSR1 EASU/RCAS 锐化至 `3840×2160`，像素带宽 `-56%`）。
    - **铁律**：全部测试必须在**真实重负载开放世界驾驶场景（`3,600+` draws）**进行，**严禁使用静止出生点（`~2,560` draws）报喜**。
-   - **第一步 — 瓶颈精准归因（先诊断，再动刀）**：
-     - 用 `DM_VK_GPUPROF=300`（Pass 级 GPU Top-5，**禁开 `DM_VK_GPUPROF_DRAWS=1`**）+ `DM_LONGFRAME=1`（拆解 GPU stall / CPU replay / give-back / PSO）+ 实时 CPU/GPU 频点与结温曲线；
-     - 量化拆分：**「真实算力瓶颈」vs「`105°C` 热降频损失」各占多少**，以及 CPU 录制（`20–38 ms`）与 GPU（`22–38 ms`）各自耗时在哪些具体 render pass / draw / OQ 上。
-   - **第二步 — 补完尚未跑通的 3 组高杠杆 A/B**：
-     - `TU_DEBUG=gmem` vs `TU_DEBUG=`（autotuner）vs `TU_DEBUG=sysmem`（2026-12-29 晚 `step3_gmem.log` 停在 `69` draws 菜单，**尚未在开放世界真正测到**；注意每次切换需 `am force-stop com.swap2native`）；
-     - [`y900-16gb-1080p60-oq0`](work/ue5-config/presets/Switch2Engine-y900-60fps-oq0.ini)（关闭全部 `1,722`/帧遮挡查询）与 [`y900-16gb-1080p60-lean`](work/ue5-config/presets/y900-16gb-1080p60-lean.ini)（精简 SSR / MotionBlur / ViewDistance / Foliage / AO）；
-     - 评估 **渲染分辨率清晰度 vs 稳态帧率 / Low 帧 / 温度** 甜点（在确认瓶颈和压住 Low 帧/温度前，不盲目追虚高 60 帧）。
-   - **后续强制汇报口径**：每次实测必须如实给出 **`draws / passes / OQ`、`avg FPS`、`1% Low (1000 / ft p99)`、`ft p95 / max`、实际渲染分辨率/清晰度观感、以及连续 5 分钟 `CPU / GPU5 / BAT` 温度曲线与是否降频**。
+   - **连上 Y900 后的一键部署与诊断命令**（[`work/verify/y900_quick_deploy.ps1`](work/verify/y900_quick_deploy.ps1)）：
+     ```powershell
+     # 1. 基线 + NCHUNK=32 修复 + Pass 级 GPU Top-5 (DM_VK_GPUPROF=300, 禁 _DRAWS=1)
+     .\work\verify\y900_quick_deploy.ps1 -Mode diag
+     # 进重负载开放世界开 60-90 秒后，一键拉回 log + top -H + 频点 + 温度:
+     .\work\verify\y900_quick_deploy.ps1 -PullDiag
+
+     # 2. 依次对比 GMEM / OQ=0 / Lean / 720p60+FSR1（每次自动 force-stop 重启生效）:
+     .\work\verify\y900_quick_deploy.ps1 -Mode gmem
+     .\work\verify\y900_quick_deploy.ps1 -Mode oq0
+     .\work\verify\y900_quick_deploy.ps1 -Mode lean
+     .\work\verify\y900_quick_deploy.ps1 -Mode 720p60-fsr1
+     ```
+   - **关于 `Swap2-Native v0.2.8-beta` 更新提示**：**暂不要在 Y900 上直接点更新！** `v0.2.8-beta`（`versionCode 36`，2026-12-29 22:22 发布，78 commits）已更改着色器 ABI（`ae007b6c56ae → 9a3aedfd1cf0`），直更会让当前 `468 MB` `spirv-opt -O` 库与 `main.patched.bin` 全部失效。若后续迁移，先在电脑端审计 `0.2.8-beta`（含 `DM_VK_JOIN`、`339e4265` Unreal 分配器加速、管线预热屏）是否已合入我们的修复。
+   - **后续强制汇报口径**：每次实测必须如实给出 **`draws / passes / OQ`、`avg FPS`、`1% Low (1000 / ft p99)`、`ft p95 / max`、`top -H` CPU 热点线程、实际渲染分辨率/清晰度观感、以及连续 5 分钟 `CPU / GPU5 / BAT` 温度曲线与是否降频**。
 
 ### 9.3 2026-12-29 晚间已落地并保留在本机的成果（勿重复构建）
 - **`spirv-opt -O` 无损着色器库**（**已推送 Y900**）：`dmsh_vk.lib` `468,437,460` B（raw SPIR-V `2,883.3 → 1,530.8 MB` `-46.9%`，`.lib` `-31.8%`，SHA-256 `45A423AACFBA42DB5F9B5BFB1EA0CBBB90C07DA9E4569C923EDD31D5648E43AE`，`0` 错误，保护全部 `785` 个 shuffle 着色器）；旧库备份在 `work/pack/shaders/dmsh_vk.lib.bak_boot15`。

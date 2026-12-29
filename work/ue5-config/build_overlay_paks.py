@@ -282,7 +282,7 @@ def build_empty_utoc_ucas(pak_path: str) -> tuple[str, str]:
 
 
 def main() -> None:
-    root = r'd:\playground\swap2-hotwheels\work\ue5-config'
+    root = os.path.dirname(os.path.abspath(__file__))
     dp_rel = 'hotwheels3/Platforms/Switch2/Config/Switch2DeviceProfiles.ini'
     eng_rel = 'hotwheels3/Platforms/Switch2/Config/Switch2Engine.ini'
 
@@ -312,6 +312,21 @@ def main() -> None:
             os.path.join(root, 'presets', 'y900-16gb-1080p60.ini'),
             os.path.join(root, 'presets', 'Switch2Engine-y900-60fps-no-eos.ini'),
             os.path.join(root, 'overlays', 'y900-16gb-1080p60', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
+        ),
+        (
+            os.path.join(root, 'presets', 'y900-16gb-1080p60.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-y900-60fps-oq0.ini'),
+            os.path.join(root, 'overlays', 'y900-16gb-1080p60-oq0', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
+        ),
+        (
+            os.path.join(root, 'presets', 'y900-16gb-1080p60-lean.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-y900-60fps-oq0.ini'),
+            os.path.join(root, 'overlays', 'y900-16gb-1080p60-lean', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
+        ),
+        (
+            os.path.join(root, 'presets', 'y900-16gb-720p60-fsr1.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-y900-60fps-no-eos.ini'),
+            os.path.join(root, 'overlays', 'y900-16gb-720p60-fsr1', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
         ),
     ]
     for src_dp, src_eng, out_pak in jobs:
