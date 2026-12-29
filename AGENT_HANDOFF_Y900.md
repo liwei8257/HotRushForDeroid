@@ -63,7 +63,7 @@
 | `tools\spirv-val.exe` & `tools\libSPIRV-Tools-shared.so` | `SPIRV-Tools 2026.5` 校验器 |
 | `Swap2-Native\` | 精确 `v0.2.7-beta` 源码（来自 `downloads\swap2-native-0.2.7-beta-source.zip`） |
 | `work\pack\shaders\` | 含 `pkg/`、`shader_map.tsv`、`shader_pairs.tsv`、增量缓存 `lib\v-ae007b6c56ae\results\*.r` |
-| `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib` | 当前 ALdg 修复版着色器库（`624,198,797` B，SHA-256 `FFC008A1C97A16549D20894BFC700BFE5E68982B129AA8043BDE373FD04717BC`） |
+| `work\pack\android-pack\shaders\v-ae007b6c56ae\dmsh_vk.lib` | 当前 `boot15` 完整无损着色器库（**`684,767,260` B**，SHA-256 **`E03248648E4856ED0F71A2CBEAD91516B2C0A5F03451D851BC027E2A9E039637`**，`55,735/55,735` 模块 `spirv-val` PASS；含 ALdg + Bindless + UBO order + `DIM_UINT` + 零拷贝 `UNIFORM_TEXEL_BUFFER` + `vka_spv_shuffle_halves` SSA） |
 | `work\verify\garage.nvncap` | 车库抓帧文件（可用 [`work/pack/inspect_nvncap.py`](work/pack/inspect_nvncap.py) 离线分析） |
 | `work\verify\y900_app_logs_run11\` / `y900_app_logs_run12a\` | `Run11`（ALdg 修复后 TAAU `pscan` & `fps`）与 `Run12a`（TSR 测试）完整宿主日志 |
 
@@ -78,24 +78,29 @@
 1. **[`work/ue5-config/presets/y900-16gb-1080p30.ini`](work/ue5-config/presets/y900-16gb-1080p30.ini) 已恢复为 TAAU 最佳基线**：
    - 两处（`[Switch2Handheld DeviceProfile]` 与 `[Switch2Console DeviceProfile]`）均已恢复 `r.AntialiasingMethod=2` + `r.TemporalAA.Upsampling=1`（`sg.AntialiasingQuality=3`, `r.TemporalAA.Quality=2`, `r.TemporalAA.AggressiveAntighosting=1`），保留完整 `r.Streaming.PoolSize=2500`，TSR 已注释为可选项。
    - **今晚只需直接运行 `python work\ue5-config\build_overlay_paks.py` 即可产出最新的 Y900 `pakchunk0-Switch2_P.{pak,utoc,ucas}`！**
-2. **[`work/device/env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) 已是最佳基线**，内容如下：
+2. **[`work/device/env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) 已更新为最新无损基线（1080p30 高画质档）**；另新增 **[`work/device/env-y900-1080p60.txt`](work/device/env-y900-1080p60.txt)（首推测试 1080p60 档）**，核心已验证无损开关如下：
    ```ini
    DM_OPMODE=0
    DM_WINDOW_SIZE=1920x1080
-   DM_FPS_TARGET=30
+   DM_FPS_TARGET=30          # 测 y900-16gb-1080p60 时改为 60（直接用 env-y900-1080p60.txt）
    DM_VK_PRESENT_FILTER=nearest
    DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
    DM_OVERLAY=1
-   DM_VK_STATS=0
+   DM_VK_STATS=0             # A/B 测帧时临时设 1（env-y900-1080p60.txt 已默认开）
    DM_LONGFRAME=0
    DM_VK_MEM_CENSUS_S=0
    DM_LONGFRAME_THREADS=0
    DM_VK_DEPTH_FEEDBACK_SPLIT=0
    DM_VK_OQ_DEPTH_ONLY=1
    DM_VK_OQ_PRECISE=0
-   DM_VK_TBUF_IMG_ANY=1
+   DM_VK_TBUF_IMG_ANY=0      # 配合 boot13/boot15 dmsh_vk.lib (E0324864...) 零拷贝省 ~550-600 MiB！
+   DM_VK_IMG_SUPERSEDE=0     # 配合 boot14 修复远景路面暗带（RVT bc_alias 误驱逐）！
+   DM_VK_IMG_LIMIT_MB=1024   # 16 GB Y900 给足镜像缓存上限避免驱逐抖动
+   DM_VK_PUSH_DELTA=1        # boot18a 已验证：仅写 25-27% 描述符，0 画面异常
+   DM_VK_OQ_REUSE=2          # boot18a 已验证：复用 23-33.5 次 OQ/帧，0 doubled
+   # DM_VK_AFF_REPLAY=<mask> # 先查 Y900 policy*/related_cpus 填入 Prime 大核十进制掩码
    ```
-   - **切勿**改为 `DM_MEM_FILEBACK=0`、`DM_VK_PLACE_SHADER_POOLS=1` 或 `DM_VK_ALIAS=placed`（`Run10` 已证实这会在进大世界加载时多占 ~2 GiB / 20k+ mmaps，直接触发 Android 低内存强杀）。
+   - **切勿**改回 `DM_VK_TBUF_IMG_ANY=1`（会被迫把 1D 缓冲拷回 `VkImage`），也**切勿**改为 `DM_MEM_FILEBACK=0`、`DM_VK_PLACE_SHADER_POOLS=1` 或 `DM_VK_ALIAS=placed`（`Run10` 已证实这会在进大世界加载时多占 ~2 GiB / 20k+ mmaps，直接触发 Android 低内存强杀）。
 3. **新增可选 1080p60 档位与 `boot18a` 已验证无损回放开关（2026-12-29）**：
    - 在保留 `y900-16gb-1080p30` 基线完全不动的前提下，新增 **`y900-16gb-1080p60`** overlay（[`y900-16gb-1080p60.ini`](work/ue5-config/presets/y900-16gb-1080p60.ini) + [`Switch2Engine-y900-60fps-no-eos.ini`](work/ue5-config/presets/Switch2Engine-y900-60fps-no-eos.ini)，干净 Switch 2 Handheld 原生 scalability、`r.TargetFPS=60`、`rhi.syncinterval=1`、`66.67%` 基准、DynamicRes `50–85%`）。
    - `boot18a` 已在 S23 实测确认：**无需 `main` 补丁即可解锁 60 FPS**、`ignitionphysics` 车辆物理正常（`222 KM/H`）、**`save0:` 事务存档已开启且正常提交**（`13` 次 `save commit`，`680 KB`）。
@@ -110,7 +115,9 @@
 | 修复项 | 效果 / 证据 | 对应文件 |
 |---|---|---|
 | `DM_VK_DEPTH_FEEDBACK_SPLIT=0` | render pass 结束 `2,380 → 57.0/frame`（**41.7×**），replay CPU `23.5 → 2.6–3.0 ms`（**8×**），SoC `99.6°C → 65–79.9°C`（**-20°C**） | [`env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) |
-| `DM_VK_TBUF_IMG_ANY=1` | 清零全部 `94491a2226911645` 未绑定 `TEXTURE_BUFFER` 报错（`pass 63` `20/256 → 256/256`） | [`env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) |
+| `DM_VK_TBUF_IMG_ANY=0`（取代旧 `=1`） | `boot13` [`patch_fetch1d_to_tbuf.py`](work/bindless/patch_fetch1d_to_tbuf.py) 将 `12,030` VS/FS 着色器改为零拷贝 `UNIFORM_TEXEL_BUFFER` (`VkBufferView`)，无损省 **`-544..608 MiB`**（旧 `=1` 仅用于未修补的 `Run11` 老库） | [`env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) |
+| `DM_VK_IMG_SUPERSEDE=0` + `LIMIT_MB` | `boot14` 根除远景路面暗带（防止误擦除 `1156×1156`/`4624×4624` RVT `bc_alias` 物理池），驱逐抖动 `2,647 → 42` | [`env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) |
+| `PUSH_DELTA=1` + `OQ_REUSE=2` + `AFF_REPLAY` | `boot18a` 实测同负载 `recording` **`25.4–26.7 → 15.82 ms/f`（`-38%..-41%`）**，`replay worker` **`32.8–33.7 → 18.3 ms/f`（`-44%`）**，零画面异常 | [`LOSSLESS_OPTIMIZATION_GUIDE.md`](work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md) |
 | `Workgroup ArrayStride` 去装饰 | 88 个 CS 全过 `spirv-val 2026.5`（含大世界即命中的 `00e093c8e2ae5317`、`076119204d8e652f`、`f6de9ac29ec44ba0`） | [`work/pack/fix_wg_stride_rebuild.py`](work/pack/fix_wg_stride_rebuild.py) |
 | Ryujinx Ampere `ALdg` 谓词顺序修复 | 修复 `21,345 / 42,919`（49.7%）着色器；`Run11` `pscan` 证明 G-Buffer/HZB/Velocity/`SceneColor` 全链路活了 | [`ryujinx-aldg-pred-ra-clobber.patch`](tools/patches/ryujinx-aldg-pred-ra-clobber.patch) |
 
@@ -192,13 +199,11 @@ $env:DM_REWRITE_J = "1"
 
 ---
 
-## 6. Y900 实机进游戏操作顺序（ADB 自动化必读）
+## 6. Y900 实机进游戏操作顺序（已更新为 `boot17` 零弹窗 + `save0:` 存档生效）
 
-以下顺序经用户亲测纠偏，严格照做（**不要卡在重试菜单或 `+` 界面**）：
-1. **标题画面（`PRESS ANY BUTTON`）**：按任意键（如 `A`）。
-2. **联网重试菜单（`RETRY` / `CANCEL`）**：**方向键往下**，选择 **`CANCEL`** 跳过联网。
-3. **需要按 `+` 的菜单**：**持续连续按 `+`（Plus/Start）**，直到进入主菜单/车库。
-4. **车库 / 选择载具界面**：按 **`A`** 选择载具进入大世界。
+1. **标题画面（`PRESS ANY BUTTON`）**：**只按一次 `A`** —— 在 `boot17`（`patches.py` `D971F1A4...` + `main.patched.bin` `0768DF4F...`）下**两个离线联网失败弹窗已自动跳过**（无需再等或点 `RETRY / CANCEL`；若仍看到弹窗，说明平板上跑的还是旧 `main.patched.bin`）。
+2. **首次启动设置向导（仅空存档出现一次）**：共 5 页（`INTERFACE` → `ACCESSIBILITY` → `GRAPHICS` → …），连续按 **`+`（`Plus`）** 通过即可；**`save0:` 事务存档已开启并原子提交**（`Career` + `PlayerProfile`），首次完成后**后续启动自动跳过向导**。
+3. **车库 / 开放世界**：新存档完成向导后会直接落入 3D 开放世界；老存档若停在车库/主菜单，按 **`A`** 选择载具进入大世界。
 
 ---
 
@@ -215,3 +220,49 @@ $env:DM_REWRITE_J = "1"
 ### 7.2 Git 推送规范
 - **只提交**文本、脚本、配置、补丁与文档。
 - **严禁提交** `.nup`、`.nvncap`、`.apk`、`.zip`、`.lib`、`.pak`、`.utoc`、`.ucas`、`.bin`、`.dll`、`.exe`、`.log`、`.png`、`Swap2-Native/`、`tools/dotnet10*`、`tools/ryujinx_fixed/`、`tools/dmsh_xlate_fixed/`、`0400DBB02626E000-work/`、`work/verify/y900_app_logs*/`。
+
+---
+
+## 8. 下一步开发方向与今晚 Y900 实测决策树（基于 `ROUTE_DECISION.md` + `boot18a` + 无损优化）
+
+> **无前序上下文的 Agent 直接照本章执行即可**。通俗版“什么是无损优化、已做哪些、还能做什么”请同步参阅 [`work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md`](work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md)。
+
+### 8.1 已敲定的技术路线（禁止返工）
+- **明确不做 UE 5.7 原生客户端重写**（[`work/survey/ROUTE_DECISION.md`](work/survey/ROUTE_DECISION.md) 实测：`487/487` 游戏材质无 `MaterialExpression` 表达式图，着色器无法重编译；玩法是 `5,349` 个自研原生类 / `7,975` 个函数 + 自研 `ignitionphysics` 车辆物理 + 自研 SplineMesh 顶点工厂；Swap2-Native 已是 ARM64 原生执行，残余翻译固有开销仅约 `3–5 ms` / `10–15%`）。
+- **主线路线**：继续跑 **Swap2-Native + `_P.pak` Overlay + 无损宿主/着色器优化**，帧率达标后再按需做 **资产级 Mod（`ROUTE_DECISION.md` Stage 1–2）** 或 **定点二进制 Cut**。
+
+### 8.2 `boot18a`（8 Gen 2 / 8 GB S23）已经扫清的 3 个关键结论
+1. **60 FPS 零补丁即可解锁，物理正常**：仅用 overlay（`r.TargetFPS=60` + `rhi.syncinterval=1`）+ `DM_FPS_TARGET=60`，S23 标题即 **`59.9 FPS` (`16.7 ms`)**、开放世界出生点 **`46.5–50.5 FPS` (`frame p50 17.36–18.22 ms`, `GPU p50 16.02–16.58 ms`)**、`222 KM/H` 驾驶 **`39.1–41.9 FPS`**，`ignitionphysics` 加速/转向/氮气均正常（**今晚 Y900 仍应顺手核对一次完整赛事计时**）。
+2. **无损 CPU 回放三开关立竿见影**：`DM_VK_PUSH_DELTA=1`（仅写 `25–27%` 描述符）+ `DM_VK_OQ_REUSE=2`（每帧复用 `23–33.5` 次查询，`0` doubled）+ 大核 `DM_VK_AFF_REPLAY`，在同负载（`~2.4k` draws / `71` passes）下将 CPU `recording` 从 **`25.4–26.7 → 15.82 ms/f`（`-38%..-41%`）**、`replay worker` 从 **`32.8–33.7 → 18.3 ms/f`（`-44%`）**，零画面异常。
+3. **S23 撞墙原因不适用于 Y900**：S23 在高速跑 ~25 s 后触及 `SoC 90.0°C`（`thermal status 2`）及 `swap PSS 2,676 MiB` LMK OOM，根因是 **8 GB 内存墙 + 小机身散热**；Y900 拥有 **`15.0 GiB` 可用内存、Snapdragon 8 Elite（Adreno 830 + Oryon Prime）与 13 寸散热**，可直接冲击 **1080p 60 FPS**。
+
+### 8.3 `0.2.7-beta` 环境变量白名单 / 黑名单（勿踩坑）
+- **有效**：`DM_VK_PUSH_DELTA=1`、`DM_VK_OQ_REUSE=2..4`、`DM_VK_AFF_REPLAY=<十进制掩码>`、`DM_VK_CHUNK_PASS`（默认 `200`）、`DM_VK_GPU_FLOOR` / `DM_VK_GPU_FLOOR_AUTO` / `DM_VK_ADPF_SPAN_ANY=1`、`DM_YIELD_BACKOFF`、`DM_SPIN_POLL`、`DM_FPS_TARGET`、`DM_VK_GPUPROF=300`（仅排查单 pass 用，跑分关）。
+- **无效 / 禁开**：`DM_VK_JOIN` & `DM_LOCK_SPIN`（`0.2.7-beta` 不存在）；`DM_VK_UB_DEFER=1`（UE5 `0` inline uniform updates，空操作）；`DM_VK_DLSS` / `DM_VK_NDSR` / `DM_VK_VRS`（游戏未调用）；`DM_VK_GPUPROF_DRAWS=1`（破坏 Adreno GMEM tiling，严重拖慢）。
+
+### 8.4 今晚 Y900 实测顺序与决策树（Priority 1 — Gate G0）
+1. **前置查 CPU 拓扑**（务必先查，勿盲猜 8 Elite 大核编号）：
+   ```powershell
+   D:\platform-tools\adb.exe -s HA2G8HTX shell "for p in /sys/devices/system/cpu/cpufreq/policy*; do echo `$p: `$(cat `$p/related_cpus) max=`$(cat `$p/cpuinfo_max_freq); done"
+   ```
+   计算最高频 Prime 大核的十进制位掩码（如 CPUs 6–7 = `1<<6 | 1<<7 = 192`），写入 `work\device\env-y900-1080p60.txt` 的 `DM_VK_AFF_REPLAY=` 并取消注释。
+2. **Run A（首推测试 `y900-16gb-1080p60` + `work\device\env-y900-1080p60.txt`）**：
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File work\verify\deploy_to_phone.ps1 `
+     -Serial HA2G8HTX -AdbPath D:\platform-tools\adb.exe `
+     -SkipApk -SkipDriver -PushPack `
+     -PushOverlay -OverlayPreset y900-16gb-1080p60 `
+     -PushEnv -EnvFile work\device\env-y900-1080p60.txt
+   D:\platform-tools\adb.exe -s HA2G8HTX shell rm -rf /sdcard/Android/data/com.swap2native/files/temp/0400DBB02626E000/vk_pipelines*
+   ```
+   进 3D 开放世界连续驾驶 **≥ 5 分钟**（并核对 1 次完整赛事计时/物理），记录稳态 FPS、`1% Low`、`GPU p50/p95`、`recording ms/f`、`replay worker busy`、`SoC/BAT` 温度、RSS。
+3. **4 路分叉决策树**：
+   - **分支 1（达标：`GPU p50 ≤ 15 ms` 且 `recording ≤ 14 ms`，稳 `55–60 FPS`）**：切回 `DM_VK_STATS=0` + `DM_OVERLAY=1` 封版；可顺手 A/B 将 `MaxScreenPercentage` 从 `85` 提到 `100`，或对比 `y900-16gb-1080p30`（Docked 高画质 30 FPS 档）。
+   - **分支 2（GPU 受限：`GPU p50 > 16.5 ms`、`recording ≤ 15 ms`）**：① 先通过 `ctl.txt` 热测 `env DM_VK_GPU_FLOOR=100`（或 `DM_VK_GPU_FLOOR_AUTO=1` + `DM_VK_ADPF_SPAN_ANY=1`）确认 KGSL 调频是否拖后腿；② 推进 **Priority 2（`spirv-opt -O`）** 无损压榨着色器；③ 开一次 `DM_VK_GPUPROF=300`（禁用 `_DRAWS=1`）抓 Adreno 830 Top-3 耗时 pass，或微调 `y900-16gb-1080p60.ini`（`ScreenPercentage=60` / `r.SSR.Compute=0` / `r.MotionBlurQuality=0`）。
+   - **分支 3（CPU 录制受限：`recording > 16 ms`）**：通过 `ctl.txt` 热测 `DM_VK_OQ_REUSE=3..4`、`DM_VK_AFF_REPLAY`（仅 Prime vs 全大核）、`DM_VK_CHUNK_PASS=100/400`、`DM_YIELD_BACKOFF`；若仍超预算，在独立 60 FPS 档试 `r.AllowOcclusionQueries=0` 或 `sg.ViewDistanceQuality=1`。
+   - **分支 4（温控偏高或偏好高画质）**：对比 `DM_FPS_TARGET=45/40`，或切回 `y900-16gb-1080p30` + `env-y900-0400DBB02626E000.txt` 锁满画质 `30 FPS`。
+
+### 8.5 后续开发优先级（Priority 2 → Priority 4）
+- **Priority 2（双端 100% 无损红利 — `spirv-opt -O` 重打包 `dmsh_vk.lib`）**：补齐同版本 `tools/spirv-opt.exe`（仓库已有 `SPIRV-Tools-opt.dll` 与 `spirv-val.exe`），备份 `E0324864...`，对 `results/*.r` 离线跑 `-O` + 全量 `spirv-val` 校验，清 `vk_pipelines*` 后做 GPU p50 / PSO 编译耗时 A/B。详见 [`LOSSLESS_OPTIMIZATION_GUIDE.md`](work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md) §3.1。
+- **Priority 3（S23 8 GB 日用收尾 — `boot18b`）**：用 `8gen2-8gb`（`30 FPS`）+ 三项无损回放开关复测高速驾驶 ≥ 5 分钟，验证比 `boot15`（`64.5°C`）更低温度与零 OOM（可选测 `40 FPS` 折中档）。
+- **Priority 4（帧率达标后的自由度与离线兜底 — 可选）**：① 审计残余 `14/184` 处未保护 `[reg,#0xa00]` MileNet 指针（防 TimeAttack/UGC 等深层菜单离线崩溃）及 DLC 解锁位；② 按 [`ROUTE_DECISION.md`](work/survey/ROUTE_DECISION.md) Stage 1–2 用 CUE4Parse/FModel（`GAME_UE5_7`）或自写解析器打通车辆调校（`3,996`）/ 赛道（`278`）/ FSM（`2,282`）的 `_P.pak` 资产级 Mod。

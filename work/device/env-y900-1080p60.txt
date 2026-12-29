@@ -1,0 +1,41 @@
+# Lenovo Legion Y900 13" (Snapdragon 8 Elite / Adreno 830 / 16 GB) — 1080p60 Test Tier
+# Pair with: -OverlayPreset y900-16gb-1080p60 (clean Switch 2 Handheld stock scalability + 50-85% DynamicRes)
+# Requires:  boot15 dmsh_vk.lib (E0324864...) + boot17 patches.py (D971F1A4...) / main.patched.bin (0768DF4F...)
+
+DM_OPMODE=0
+DM_WINDOW_SIZE=1920x1080
+DM_FPS_TARGET=60
+DM_VK_PRESENT_FILTER=nearest
+DM_ROMFS_OVERLAY=/sdcard/Switch2/Mods/0400DBB02626E000/ue5-preset/romfs
+
+# Telemetry enabled for initial 5-min A/B verification (flip DM_VK_STATS=0 once 60 FPS is tuned)
+DM_OVERLAY=1
+DM_VK_STATS=1
+DM_LONGFRAME=0
+DM_VK_MEM_CENSUS_S=10
+DM_LONGFRAME_THREADS=0
+
+# Verified lossless fixes (boot13 / boot14 / boot18a):
+DM_VK_DEPTH_FEEDBACK_SPLIT=0
+DM_VK_OQ_DEPTH_ONLY=1
+DM_VK_OQ_PRECISE=0
+DM_VK_TBUF_IMG_ANY=0
+DM_VK_IMG_SUPERSEDE=0
+DM_VK_IMG_LIMIT_MB=1024
+DM_VK_PUSH_DELTA=1
+DM_VK_OQ_REUSE=2
+
+# REQUIRED BEFORE BENCHMARKING — query Y900 CPU topology via ADB first:
+#   for p in /sys/devices/system/cpu/cpufreq/policy*; do echo $p: $(cat $p/related_cpus) max=$(cat $p/cpuinfo_max_freq); done
+# Uncomment and set decimal bitmask of Prime cores (e.g. CPUs 6-7 => 192; verify on HA2G8HTX!):
+# DM_VK_AFF_REPLAY=192
+
+# Optional GPU clock floor A/B (can also toggle live via ctl.txt: "env DM_VK_GPU_FLOOR=100"):
+# DM_VK_GPU_FLOOR=100
+# DM_VK_GPU_FLOOR_AUTO=1
+# DM_VK_ADPF_SPAN_ANY=1
+
+# Optional pipeline overlap / wait tuning (live via ctl.txt):
+# DM_VK_CHUNK_PASS=200
+# DM_YIELD_BACKOFF=1
+# DM_SPIN_POLL=1

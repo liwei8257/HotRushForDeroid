@@ -246,3 +246,14 @@ adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
 - **`spirv-opt`**：`tools/SPIRV-Tools-opt.dll` 已存在，但主机暂未安装 `spirv-opt.exe`。
 
 **`boot18a` 实测对 Y900 的结论**：无需修改 `main` 即可解锁 60 FPS（且 `ignitionphysics` 车辆物理在 `222 KM/H` 正常无加速），叠加 `DM_VK_PUSH_DELTA=1` + `DM_VK_OQ_REUSE=2` + 大核 `DM_VK_AFF_REPLAY` 后 CPU 录制可降至 `13.09–15.82 ms/f`（刚好落入 `16.67 ms` 预算内）。8 GB S23 受限于小机身散热与内存（`SoC 90°C` + `swap PSS 2,676 MiB`），日常推荐保留 `DM_FPS_TARGET=30`；而 **16 GB / Snapdragon 8 Elite / 13" 散热的 Y900** 可直接实测 `y900-16gb-1080p60` 冲击 1080p 60 FPS。
+
+---
+
+## 8. 下一步开发方向与无损优化索引（2026-12-29）
+
+详细操作步骤、4 路决策树与白话说明均已独立整理并入库，新会话 Agent 直接按以下链接读取即可：
+
+- **今晚 Y900 实测决策树（Priority 1 — Gate G0）**：[`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md) §8 + 现成环境文件 [`work/device/env-y900-1080p60.txt`](work/device/env-y900-1080p60.txt) / [`work/device/env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt)（已修正旧 `TBUF_IMG_ANY=1` → `0` 并补入 `IMG_SUPERSEDE=0`、`PUSH_DELTA=1`、`OQ_REUSE=2`）。
+- **无损优化白话说明（已落地 6 项 + 待做 3 项 + 黑名单）**：[`work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md`](work/survey/LOSSLESS_OPTIMIZATION_GUIDE.md)（重点待做：**Priority 2 `spirv-opt -O`**、`DM_VK_GPU_FLOOR` KGSL 频率保底、`DM_VK_CHUNK_PASS` 分块重叠）。
+- **技术路线决策（不做 UE 5.7 原生重写）**：[`work/survey/ROUTE_DECISION.md`](work/survey/ROUTE_DECISION.md)（Priority 4 可选：残余 MileNet 指针加固 + `_P.pak` 资产级 Mod）。
+- **Priority 3（S23 8 GB 日用收尾）**：`boot18b` 保留 `DM_FPS_TARGET=30`（或折中 `40`）+ 三项无损回放开关，复测高速驾驶 ≥ 5 分钟零 OOM 与降温效果。
