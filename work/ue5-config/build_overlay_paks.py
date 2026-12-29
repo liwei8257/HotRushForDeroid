@@ -299,9 +299,19 @@ def main() -> None:
             os.path.join(root, 'overlays', '8gen2-8gb', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
         ),
         (
+            os.path.join(root, 'presets', '8gen2-8gb-60fps-test.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-8gen2-8gb-60fps-no-eos.ini'),
+            os.path.join(root, 'overlays', '8gen2-8gb-60fps-test', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
+        ),
+        (
             os.path.join(root, 'presets', 'y900-16gb-1080p30.ini'),
             os.path.join(root, 'presets', 'Switch2Engine-offline-no-eos.ini'),
             os.path.join(root, 'overlays', 'y900-16gb-1080p30', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
+        ),
+        (
+            os.path.join(root, 'presets', 'y900-16gb-1080p60.ini'),
+            os.path.join(root, 'presets', 'Switch2Engine-y900-60fps-no-eos.ini'),
+            os.path.join(root, 'overlays', 'y900-16gb-1080p60', 'hotwheels3', 'Content', 'Paks', 'pakchunk0-Switch2_P.pak'),
         ),
     ]
     for src_dp, src_eng, out_pak in jobs:

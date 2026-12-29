@@ -169,3 +169,16 @@
 ## 7. 法律边界
 
 与仓库现有声明一致：只分析自己合法持有的 `.nup`；不提交任何游戏资源、解包产物、着色器库、密钥；解包 / 导出产物只放 gitignore 目录；原生路线即使成功也仅自用、不分发。
+
+---
+
+## 8. 附注：`Swap2-Native 0.2.7-beta` 实测环境变量核验（2026-12-29）
+
+直接对照 `downloads/swap2-native-0.2.7-beta.apk` 内 `libnxhost.so` 与 `Swap2-Native/dm/gfx/vk_android/` 核验：
+
+- **确认存在（可立即用于 Stage-0 A/B 实验）**：`DM_VK_UB_DEFER`（`vka_exec.c:2072`，默认 `0`）、`DM_VK_PUSH_DELTA`（`vka_draw.c:1472`，默认 `0`）、`DM_VK_OQ_REUSE`（`vka_oqflush.h:23`）、`DM_VK_AFF_REPLAY`（`vka_worker.c:58`，十进制 CPU 位掩码；S23 `policy0=0..2 @ 2.02 GHz`, `policy3=3..6 @ 2.80 GHz`, `policy7=7 @ 3.36 GHz`，故 `192` = CPUs 6–7）、`DM_VK_CHUNK` / `DM_VK_CHUNK_PASS`（`vka_exec.c:1285`，默认 `200`）、`DM_VK_GPU_FLOOR`（`vka_dev.c:1487`）、`DM_VK_ADPF_SPAN_ANY`、`DM_YIELD_BACKOFF`、`DM_SPIN_POLL`、`DM_FPS_TARGET`。
+- **`0.2.7-beta` 中不存在（勿浪费时间配置）**：`DM_VK_JOIN`、`DM_LOCK_SPIN`。
+- **着色器离线优化工具链状态**：`tools/SPIRV-Tools-opt.dll` 已存在，但主机当前未安装 `spirv-opt.exe`。
+- **已落地的可选 60 FPS 预设档位**（完全保留既有 30 FPS 档位不动）：
+  - `work/ue5-config/presets/y900-16gb-1080p60.ini` + `Switch2Engine-y900-60fps-no-eos.ini`（回归干净的 Switch 2 Handheld 原生 scalability，补齐遗漏的 11 个 Handheld 键含 `r.LocalExposure=1`，`1080p` 输出、`66.67%` 基准、DynamicRes `50–85%`、`r.TargetFPS=60`、`rhi.syncinterval=1`）。
+  - `work/ue5-config/presets/8gen2-8gb-60fps-test.ini` + `Switch2Engine-8gen2-8gb-60fps-no-eos.ini`（基于已防 OOM 的 `8gen2-8gb-bringup.ini`，仅解锁 `60 FPS` 与 `50–100%` DynamicRes 用于 S23 物理安全性与 CPU/GPU 基线验证）。

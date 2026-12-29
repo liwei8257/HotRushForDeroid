@@ -229,3 +229,17 @@ adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
    - **同步最新 `patches.py` (`150EE278...`) 到平板**：必须同时将 [`work/profile/0400DBB02626E000/patches.py`](work/profile/0400DBB02626E000/patches.py) 推送至 `/sdcard/Switch2/profiles/0400DBB02626E000/patches.py`（配合 `boot11` 的 `main.patched.bin` `81D6EC1950...` + `main.android.key` + `sdk.*` + `build_src.sha256`），否则 `RewriteKey.java` 校验旧 `patches.py` 会把 pack 判为 **STALE**！
    - **同步最新 `dmsh_vk.lib` (`E0324864...`, `684,767,260` B) + 重建 Y900 overlay (`y900-16gb-1080p30`)**：若在家本地重编，请在重打包前额外执行 `patch_shuffle_halves_vars.py --apply`；再跑 `python work\ue5-config\build_overlay_paks.py` 推 `pakchunk0-Switch2_P.{pak,utoc,ucas}` 与 [`work/device/env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt)。
    - **启动前清空旧 PSO 缓存**：删除 `/sdcard/Android/data/com.swap2native/files/temp/0400DBB02626E000/vk_pipelines*`，然后进车库 → 选车进入 **3D 开放世界连续跑满 ≥ 300 s** 验收！
+
+---
+
+## 7. Stage-0 60 FPS 预设与 `0.2.7-beta` 无损回放开关核验（2026-12-29）
+
+在保留全部既有 30 FPS 预设（`y900-16gb-1080p30.ini`、`8gen2-8gb-bringup.ini`）与 `boot17` `patches.py` 不变的前提下，新增两档独立可选的 60 FPS Overlay 预设（配套 `rhi.syncinterval=1`）：
+
+- **`y900-16gb-1080p60`**（[`y900-16gb-1080p60.ini`](work/ue5-config/presets/y900-16gb-1080p60.ini) + [`Switch2Engine-y900-60fps-no-eos.ini`](work/ue5-config/presets/Switch2Engine-y900-60fps-no-eos.ini)）：恢复干净的 Switch 2 Handheld 原生 scalability（`r.VolumetricFog=0`, `sg.ViewDistanceQuality=2`, `sg.ShadowQuality=1`, `sg.PostProcessQuality=1`, `sg.EffectsQuality=1`, `sg.FoliageQuality=2`, `r.MaxAnisotropy=4`, `r.VT.MaxAnisotropy=8`），显式保留全部 11 个原生 Handheld 键（含 `r.LocalExposure=1`），`1920x1080` 输出 / `66.67%` 基准 / DynamicRes `50–85%` / `r.TargetFPS=60` / `2500 MB` 流送池。
+- **`8gen2-8gb-60fps-test`**（[`8gen2-8gb-60fps-test.ini`](work/ue5-config/presets/8gen2-8gb-60fps-test.ini) + [`Switch2Engine-8gen2-8gb-60fps-no-eos.ini`](work/ue5-config/presets/Switch2Engine-8gen2-8gb-60fps-no-eos.ini)）：基于 `boot15` 防 OOM 的 `8gen2-8gb-bringup.ini`，仅解锁 `r.TargetFPS=60`、`rhi.syncinterval=1`、`r.DynamicRes.FrameTimeBudget=16.67`、`r.ScreenPercentage=60`、`MinScreenPercentage=50` 及显式 `r.LocalExposure=1`，用于 S23 实机验证是否解锁 >30 FPS 及 `ignitionphysics` 物理稳定性。
+
+**`0.2.7-beta` `libnxhost.so` 环境变量核验**：
+- **存在**：`DM_VK_UB_DEFER`, `DM_VK_PUSH_DELTA`, `DM_VK_OQ_REUSE`, `DM_VK_AFF_REPLAY`（十进制掩码；S23 `192` = CPUs 6–7：`2.80 GHz + 3.36 GHz`）, `DM_VK_CHUNK` / `DM_VK_CHUNK_PASS`, `DM_VK_GPU_FLOOR`, `DM_VK_ADPF_SPAN_ANY`, `DM_YIELD_BACKOFF`, `DM_SPIN_POLL`, `DM_FPS_TARGET`。
+- **不存在**：`DM_VK_JOIN`, `DM_LOCK_SPIN`。
+- **`spirv-opt`**：`tools/SPIRV-Tools-opt.dll` 已存在，但主机暂未安装 `spirv-opt.exe`。

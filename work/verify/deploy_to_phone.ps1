@@ -32,7 +32,7 @@ param(
     [string]$NupPath = "",
     [string]$EnvFile = "",
 
-    [ValidateSet("8gen2-8gb", "y900-16gb-1080p30")]
+    [ValidateSet("8gen2-8gb", "8gen2-8gb-60fps-test", "y900-16gb-1080p30", "y900-16gb-1080p60")]
     [string]$OverlayPreset = "8gen2-8gb",
     [string]$OverlayBaseDir = "",
 
