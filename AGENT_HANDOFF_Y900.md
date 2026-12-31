@@ -312,6 +312,30 @@ $env:DM_REWRITE_J = "1"
    - **关于 `Swap2-Native v0.2.8-beta` 更新提示**：**暂不要在 Y900 上直接点更新！** `v0.2.8-beta`（`versionCode 36`，2026-12-29 22:22 发布，78 commits）已更改着色器 ABI（`ae007b6c56ae → 9a3aedfd1cf0`），直更会让当前 `468 MB` `spirv-opt -O` 库与 `main.patched.bin` 全部失效。若后续迁移，先在电脑端审计 `0.2.8-beta`（含 `DM_VK_JOIN`、`339e4265` Unreal 分配器加速、管线预热屏）是否已合入我们的修复。
    - **后续强制汇报口径**：每次实测必须如实给出 **`draws / passes / OQ`、`avg FPS`、`1% Low (1000 / ft p99)`、`ft p95 / max`、`top -H` CPU 热点线程、实际渲染分辨率/清晰度观感、以及连续 5 分钟 `CPU / GPU5 / BAT` 温度曲线与是否降频**。
 
+### 9.4 2026-12-31 离线静态审计汇总（无真机已完成 — 直接照此执行）
+
+在未连接 Y900 / S23 的情况下，已完成全部 3 项离线根因审计，结果全部入库：
+
+1. **存盘持久性根因审计** — [`work/survey/SAVE_PERSISTENCE_AUDIT.md`](work/survey/SAVE_PERSISTENCE_AUDIT.md)（脚本 [`audit_save_persistence.py`](work/survey/audit_save_persistence.py)）
+   - **结论**：`save0:` 底层原子存档**没有坏**（Cut #5A/#5B 与禁用 EOS 均不影响存档）；22 个 `hotwheels3.PlayerProfile` 字段全部具备 `CPF_SaveGame` (`0x01000000`)。
+   - **重要纠偏**：`[profile + 0x68]` 实为 **`bIsFirstBootCompleted`**（基类 `IgnitionPlayerProfile`，`vtable+0x308` = `SetIsFirstBootCompleted(bool)`，19 处调用者含首启赠车），**不是 `bIsDirty`！切勿盲目新增 Cut #7 调用 `vtable+0x308(1)`！**
+   - **真正原因**：4 个新手向导/EULA 写入点（`0x05337a7c`、`0x052e3be0`/`0x052fc440`、`0x053d1b30`、`0x0560a640`）仅写 RAM 不触发 Save，而 GVAS (`mgvs`) 省略默认值 `bool == false`，导致未经历后续 Save 前磁盘看似缺失。
+   - **今晚动作**：保留 **Cut #6**（`main+0x5337b2c` 4 B），**不加 Cut #7**；只需在 Y900 完成 1 场赛事 + 修改 1 项设置后冷重启验证 1 次落盘即可。
+
+2. **`Swap2-Native v0.2.8-beta` 差异审计** — [`work/survey/V028_UPGRADE_AUDIT.md`](work/survey/V028_UPGRADE_AUDIT.md)（脚本 [`audit_v028_diff.py`](work/survey/audit_v028_diff.py)）
+   - **结论**：**今晚 Y900 暂不更新（WAIT，不要点 App 内更新）**。
+   - `v0.2.8-beta`（`versionCode 36`）**仍未修复 `NCHUNK=32` 爆炸 Bug**（`vka_exec.c:37,1285,1295`），仍需 `DM_VK_CHUNK=0` + `DM_VK_CHUNK_PASS=0`；Hot Wheels 条目仅为 Mac/iOS 配置（无 `patches.py`）；Cut #2/#3/#4/#5/#6 与 4 个着色器 pass（`DIM_UINT` / `UNIFORM_TEXEL_BUFFER` / `BF_FETCH1D` / `shuffle_halves`）仍未合入上游；着色器 ABI 已变（`ae007b6c56ae → 9a3aedfd1cf0`）。
+   - 值得**日后 PC 迁移评估**的上游收益：`DM_VK_JOIN`、`hle_uemalloc` 提速（兼容 Cut #1）、管线预热屏、OOM `vkQueueSubmit` 3× 重试。
+
+3. **`vka_*` 宿主代码 + 42,919 着色器全量静态审计** — [`work/survey/HOST_AND_SHADER_STATIC_AUDIT.md`](work/survey/HOST_AND_SHADER_STATIC_AUDIT.md)（脚本 [`scan_shader_hotspots.py`](work/survey/scan_shader_hotspots.py)）
+   - **宿主端**：除 **`NCHUNK=32`** 外（在 `boot18a.log` 峰值帧 `9600` 同样实锤爆炸：`vka_exec.c:1229` 占 **`626.1/694` 次拆 pass**、`37,260` encoder 调用），其余固定上限（`OQ_N=32768`, `NCARRY=64`, `NJOIN=32`, `RING=8 MiB`, `rt_own CAP=65536`, `MAXB=256`）均安全；`encoder` 等待（`1.89–4.03 ms/f`）源于提交结束 `vka_enc_sync()` 同步等 `vkQueueSubmit`，而非 ring 满；稳态第二大 pass-end 为 `BH_TEX` (`28.6/f`)，非 `vbind` 误报。Android 路径未出现 Mac `v0.2.8-beta` 的 `3× 13328²` VT 交错回写瓶颈。
+   - **着色器端**：**不存在第二个类似 `3dbb0b2e5a3c11e6` 的性能黑洞**（`42,919` 文件 `0` 解析错；所有 `64,352` CS + `128` FS half-shuffle 已纯 SSA，`var_half=0`；`18` 个 `>=200` shuffle CS 变体在 Turnip 上全被 `vka_spv_shuffle_halves` 接管；`0` 动态索引 `Function` 数组；`0` `Float64`；仅 `1` 个纯 BDA `Int64` 声明）。
+
+**今晚 Y900 执行清单（收敛版）**：
+1. 保持 **`DM_VK_CHUNK=0` + `DM_VK_CHUNK_PASS=0`**、保留 **Cut #6**（无 Cut #7）、**不升 `v0.2.8-beta`**；
+2. 先跑 `.\work\verify\y900_quick_deploy.ps1 -Mode diag`，在重负载开放世界驾驶 60–90 s 后 `-PullDiag`；
+3. 按需对比 `-Mode gmem` / `oq0` / `lean` / `720p60-fsr1`，并做 1 次「跑完 1 场赛事 + 改 1 项设置 → 冷重启」存档终验。
+
 ### 9.3 2026-12-29 晚间已落地并保留在本机的成果（勿重复构建）
 - **`spirv-opt -O` 无损着色器库**（**已推送 Y900**）：`dmsh_vk.lib` `468,437,460` B（raw SPIR-V `2,883.3 → 1,530.8 MB` `-46.9%`，`.lib` `-31.8%`，SHA-256 `45A423AACFBA42DB5F9B5BFB1EA0CBBB90C07DA9E4569C923EDD31D5648E43AE`，`0` 错误，保护全部 `785` 个 shuffle 着色器）；旧库备份在 `work/pack/shaders/dmsh_vk.lib.bak_boot15`。
 - **已验证 M2 调优参数**（已写入 [`env-y900-0400DBB02626E000.txt`](work/device/env-y900-0400DBB02626E000.txt) 与 [`env-y900-1080p60.txt`](work/device/env-y900-1080p60.txt)）：`DM_VK_AFF_REPLAY=63`（`0–5` 核 `3.53 GHz`；相比 `192` 大核显著减少过热争抢）+ `DM_VK_OQ_REUSE=4`。

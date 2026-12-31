@@ -258,3 +258,12 @@ adb -s <Y900_SERIAL> logcat -d -s Swap2Native > work\verify\y900_swap2native.log
 - **技术路线决策（不做 UE 5.7 原生重写）**：[`work/survey/ROUTE_DECISION.md`](work/survey/ROUTE_DECISION.md)（Priority 4 可选：残余 MileNet 指针加固 + `_P.pak` 资产级 Mod）。
 - **Priority 3（S23 8 GB 日用收尾）**：`boot18b` 保留 `DM_FPS_TARGET=30`（或折中 `40`）+ 三项无损回放开关，复测高速驾驶 ≥ 5 分钟零 OOM 与降温效果。
 - **2026-12-29 晚间 Y900 实测纠偏与后续核心待办**：真实开放世界驾驶目前基本 **`30+ FPS`（Low 帧约 `20`）**、DynamicRes 偏模糊且 **`SoC 105°C` 真降频**；下一步优先 **① 彻底修复存盘机制** + **② 在重负载驾驶场景精准定位瓶颈后再优化**。详见 [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md) §9。
+
+---
+
+## 9. 2026-12-31 三项离线静态审计汇总（无真机已完成）
+
+- **Workstream 1 — 存盘持久性审计（`06b16b3`）**：[`work/survey/SAVE_PERSISTENCE_AUDIT.md`](work/survey/SAVE_PERSISTENCE_AUDIT.md) — 证实 `save0:` 原子提交正常、`CPF_SaveGame` 已置位、`[profile+0x68]` 是 **`bIsFirstBootCompleted`** 而非 `bIsDirty`（禁加盲目 Cut #7）；保留 Cut #6，Y900 跑完 1 场赛事 + 改 1 项设置后冷重启验证 1 次。
+- **Workstream 2 — `Swap2-Native v0.2.8-beta` 差异审计（`0465f22`）**：[`work/survey/V028_UPGRADE_AUDIT.md`](work/survey/V028_UPGRADE_AUDIT.md) — `NCHUNK=32` 仍未修、Hot Wheels 仅 Mac/iOS、Cut #2–#6 与 4 个着色器 pass 仍缺、着色器 ABI 已变；**今晚 Y900 WAIT 不更新**（日后 PC 迁移优先看 `DM_VK_JOIN` 与 `hle_uemalloc` 提速）。
+- **Workstream 3 — `vka_*` 宿主 + 42,919 着色器全量静态审计**：[`work/survey/HOST_AND_SHADER_STATIC_AUDIT.md`](work/survey/HOST_AND_SHADER_STATIC_AUDIT.md) — `boot18a.log` 峰值帧证实 `NCHUNK=32` 同样引发 `626.1/f` 拆 pass（必开 `DM_VK_CHUNK=0` + `DM_VK_CHUNK_PASS=0`），其余固定上限安全，`encoder` 等待非 ring 满；全库 `42,919` 着色器无第二个 `3dbb0b2e5a3c11e6` 性能黑洞（`var_half=0`、`0` 动态 `Function` 数组、`0` `Float64`、`1` 纯 BDA `Int64`）。
+- **今晚 Y900 顺序**：`y900_quick_deploy.ps1 -Mode diag` → `-PullDiag` → 按需对比 `gmem`/`oq0`/`lean`/`720p60-fsr1` + 1 次冷重启存档终验（详见 [`AGENT_HANDOFF_Y900.md`](AGENT_HANDOFF_Y900.md) §9.4）。
